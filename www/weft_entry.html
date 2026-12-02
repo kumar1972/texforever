@@ -270,6 +270,16 @@
             align-items: center;
         }
 
+        .hide-cloth-col .header-grid,
+        .hide-cloth-col .row-grid {
+            grid-template-columns: 30px 1fr 1.2fr 1fr 65px;
+        }
+
+        .hide-cloth-col .cloth-col-head,
+        .hide-cloth-col .inp-cloth-layer {
+            display: none !important;
+        }
+
         .header-grid-range {
             display: grid;
             grid-template-columns: 1fr 1fr 1fr 35px;
@@ -926,7 +936,7 @@
 
             <div class="form-group" id="weaveWrap" style="position: relative;">
                 <label>Weave</label>
-                <input type="text" id="infoWeave" value="Plain" placeholder="Select or Type" autocomplete="off" onfocus="showWeaveList()" onclick="showWeaveList()" oninput="showWeaveList(false)">
+                <input type="text" id="infoWeave" value="Plain" placeholder="Select or Type" autocomplete="off" onfocus="showWeaveList()" onclick="showWeaveList()" oninput="showWeaveList(false); toggleClothColumnByWeave();" onchange="toggleClothColumnByWeave()">
                 <div id="weaveList" class="weave-list">
                     <div onclick="pickWeave('Plain stripe')">Plain stripe</div>
                     <div onclick="pickWeave('Plain check')">Plain check</div>
@@ -990,14 +1000,14 @@
         </div>
 
         <div style="overflow-x:auto;">
-            <div style="min-width:400px;">
+            <div id="weftPatternTableWrap" class="hide-cloth-col" style="min-width:400px;">
 
                 <div class="header-grid">
                     <div>#</div>
                     <div>Count</div>
                     <div>Colour</div>
                     <div>Picks</div>
-                    <div>Cloth</div>
+                    <div class="cloth-col-head">Cloth</div>
                     <div>Action</div>
                 </div>
 
@@ -1216,9 +1226,18 @@
         });
         box.style.display = 'block';
     };
+    window.toggleClothColumnByWeave = function() {
+        let weaveVal = (document.getElementById('infoWeave')?.value || '').trim().toLowerCase();
+        let showCloth = weaveVal.includes('double cloth') || weaveVal.includes('double clot') || weaveVal.includes('dobby');
+        let wrap = document.getElementById('weftPatternTableWrap');
+        if (wrap) {
+            wrap.classList.toggle('hide-cloth-col', !showCloth);
+        }
+    };
     window.pickWeave = function(val) {
         document.getElementById('infoWeave').value = val;
         document.getElementById('weaveList').style.display = 'none';
+        toggleClothColumnByWeave();
     };
     document.addEventListener('click', function(e) {
         if (!e.target.closest('#weaveWrap')) document.getElementById('weaveList').style.display = 'none';
@@ -1327,6 +1346,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         if (document.getElementById('designNo').value === "") {
             loadDefaultRow();
         }
+        toggleClothColumnByWeave();
 
     } catch (error) {
 
@@ -1737,6 +1757,7 @@ function loadWeftDesignData() {
 
         loadDefaultRow();
         refreshBulkColorDropdown();
+        toggleClothColumnByWeave();
 
         return;
     }
@@ -1959,6 +1980,7 @@ function loadWeftDesignData() {
     calculateWeftValues();
     refreshBulkColorDropdown();
     refreshBulkCountDropdown();
+    toggleClothColumnByWeave();
 }
 
 
