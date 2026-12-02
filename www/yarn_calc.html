@@ -417,6 +417,26 @@
     };
     let allCombinedDesigns = [];
 
+    function readStoreRaw(key) {
+        if (window.StorageDB && typeof window.StorageDB.getItem === 'function') {
+            const v = window.StorageDB.getItem(key);
+            if (v !== null && v !== undefined && v !== '') return v;
+        }
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    function readStoreJSON(key, fallback) {
+        const raw = readStoreRaw(key);
+        if (raw === null || raw === undefined || raw === '') return fallback;
+        if (typeof raw === 'object') return raw;
+        try {
+            const parsed = JSON.parse(raw);
+            return parsed === null || parsed === undefined ? fallback : parsed;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
     function checkUserPermission() {
         let userRole = localStorage.getItem('erp_logged_role') || localStorage.getItem('user_role');
         if (userRole !== 'Administrator' && userRole !== 'Admin') {
@@ -428,7 +448,35 @@
     }
 
     function cleanDesignName(str) { 
-        return str ? str.toString().replace('#', '').trim().toLowerCase() : ''; 
+        return str ? str.toString().replace(/[#_]/g, '').replace(/\s+/g, '').trim().toLowerCase() : ''; 
+    }
+
+    function recordTime(rec) {
+        if (!rec || typeof rec !== 'object') return 0;
+        const t = Date.parse(rec.updated_at || rec.timestamp || rec.updated || '') || 0;
+        return t;
+    }
+
+    function pickLatestRecord(cleanDNo, entryList, masterList, linesProp) {
+        const entries = Array.isArray(entryList)
+            ? entryList.filter(w => w && cleanDesignName(w.designNo || w.name || w.design) === cleanDNo)
+            : [];
+        const masters = Array.isArray(masterList)
+            ? masterList.filter(m => m && cleanDesignName(m.name || m.designNo || m.design) === cleanDNo)
+            : [];
+
+        const latestEntry = entries.length ? entries[entries.length - 1] : null;
+        const latestMaster = masters.length ? masters[masters.length - 1] : null;
+
+        const entryHasLines = latestEntry && Array.isArray(latestEntry[linesProp]) && latestEntry[linesProp].length > 0;
+        const masterHasLines = latestMaster && Array.isArray(latestMaster[linesProp]) && latestMaster[linesProp].length > 0;
+
+        if (entryHasLines && masterHasLines) {
+            return recordTime(latestMaster) > recordTime(latestEntry) ? latestMaster : latestEntry;
+        }
+        if (entryHasLines) return latestEntry;
+        if (masterHasLines) return latestMaster;
+        return latestEntry || latestMaster || {};
     }
 
     function parseCountNumber(countStr) {
@@ -490,6 +538,7 @@
 
     document.addEventListener('DOMContentLoaded', async function() {
         if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+        if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
         if (!checkUserPermission()) {
             alert("Access Denied! You do not have permission to access this page. ❌");
             window.location.href = "dashboard.html";
@@ -506,20 +555,33 @@
         });
     });
 
+    window.addEventListener('pageshow', async function() {
+        if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+        if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+        const sel = document.getElementById('designNo');
+        if (sel && sel.value) loadDesignData();
+    });
+
+    window.addEventListener('erp-cloud-synced', async function() {
+        if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+        const sel = document.getElementById('designNo');
+        if (sel && sel.value) loadDesignData();
+    });
+
     function populateMillsDatalist() {
-        let masterMills = JSON.parse(window.StorageDB.getItem('tex_master_mills')) || [];
-        let inwards = JSON.parse(window.StorageDB.getItem('kora_stock_records')) || [];
-        let issues = JSON.parse(window.StorageDB.getItem('kora_issue_records')) || [];
+        let masterMills = readStoreJSON('tex_master_mills', []);
+        let inwards = readStoreJSON('kora_stock_records', []);
+        let issues = readStoreJSON('kora_issue_records', []);
         
         let millsSet = new Set();
         
         if(Array.isArray(masterMills)) masterMills.forEach(m => { if(m) millsSet.add(String(m).trim()); });
         if(Array.isArray(inwards)) inwards.forEach(item => { 
-            if(item.supplier) millsSet.add(String(item.supplier).trim()); 
-            if(item.millName) millsSet.add(String(item.millName).trim()); 
+            if(item && item.supplier) millsSet.add(String(item.supplier).trim()); 
+            if(item && item.millName) millsSet.add(String(item.millName).trim()); 
         });
         if(Array.isArray(issues)) issues.forEach(item => { 
-            if(item.millName) millsSet.add(String(item.millName).trim()); 
+            if(item && item.millName) millsSet.add(String(item.millName).trim()); 
         });
 
         let html = '';
@@ -532,16 +594,16 @@
     }
 
     function getMillNameFromKora(designNo, countStr) {
-        let inwards = JSON.parse(window.StorageDB.getItem('kora_stock_records')) || [];
-        let issues = JSON.parse(window.StorageDB.getItem('kora_issue_records')) || [];
+        let inwards = readStoreJSON('kora_stock_records', []);
+        let issues = readStoreJSON('kora_issue_records', []);
         let allRecords = [...(Array.isArray(inwards)?inwards:[]), ...(Array.isArray(issues)?issues:[])];
         
         let cleanDNo = cleanDesignName(designNo);
         let cleanCount = countStr ? String(countStr).trim().toLowerCase() : '';
         
         let match = allRecords.find(r => {
-            let rDno = cleanDesignName(r.designNo || r.designNumber || r.design);
-            let rCount = r.count ? String(r.count).trim().toLowerCase() : '';
+            let rDno = cleanDesignName(r && (r.designNo || r.designNumber || r.design));
+            let rCount = r && r.count ? String(r.count).trim().toLowerCase() : '';
             return rDno === cleanDNo && rCount === cleanCount;
         });
         
@@ -554,15 +616,19 @@
     async function initDropdowns() {
         populateMillsDatalist(); 
         
-        let preDesigns = JSON.parse(window.StorageDB.getItem('pre_design_numbers')) || [];
-        let designMasters = JSON.parse(window.StorageDB.getItem('design_masters_data')) || [];
-        let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
-        let partyOrders = JSON.parse(window.StorageDB.getItem('party_orders_data')) || [];
+        let preDesigns = readStoreJSON('pre_design_numbers', []);
+        let designMasters = readStoreJSON('design_masters_data', []);
+        let warpEntries = readStoreJSON('warp_entry_data', []);
+        let weftEntries = readStoreJSON('weft_entry_data', []);
+        let designSpecs = readStoreJSON('design_specs', {});
+        let partyOrders = readStoreJSON('party_orders_data', []);
         
-        let allDesigns = new Set([...preDesigns]);
-        if (Array.isArray(designMasters)) designMasters.forEach(d => { if(d.name || d.designNo) allDesigns.add(d.name || d.designNo); });
-        Object.keys(designSpecs).forEach(k => allDesigns.add(k));
-        if (Array.isArray(partyOrders)) partyOrders.forEach(o => { if(o.designNumber || o.designNo) allDesigns.add(o.designNumber || o.designNo); });
+        let allDesigns = new Set(Array.isArray(preDesigns) ? preDesigns : []);
+        if (Array.isArray(designMasters)) designMasters.forEach(d => { if(d && (d.name || d.designNo)) allDesigns.add(d.name || d.designNo); });
+        if (Array.isArray(warpEntries)) warpEntries.forEach(w => { if(w && (w.designNo || w.name || w.design)) allDesigns.add(w.designNo || w.name || w.design); });
+        if (Array.isArray(weftEntries)) weftEntries.forEach(f => { if(f && (f.designNo || f.name || f.design)) allDesigns.add(f.designNo || f.name || f.design); });
+        if (designSpecs && typeof designSpecs === 'object') Object.keys(designSpecs).forEach(k => allDesigns.add(k));
+        if (Array.isArray(partyOrders)) partyOrders.forEach(o => { if(o && (o.designNumber || o.designNo)) allDesigns.add(o.designNumber || o.designNo); });
 
         allCombinedDesigns = Array.from(allDesigns).filter(Boolean).sort(
             (a,b)=> String(a).localeCompare(String(b), undefined, {numeric:true,sensitivity:'base'})
@@ -577,11 +643,14 @@
             select.innerHTML = html;
         }
 
-        let activeDesign = window.StorageDB.getItem('selected_design_number');
-        if(activeDesign && allCombinedDesigns.includes(activeDesign)) {
-            if(select) select.value = activeDesign;
+        let activeDesign = readStoreRaw('selected_design_number');
+        const matchedActive = activeDesign
+            ? allCombinedDesigns.find(d => cleanDesignName(d) === cleanDesignName(activeDesign))
+            : '';
+        if (matchedActive) {
+            if(select) select.value = matchedActive;
             let searchInput = document.getElementById("designSearchInput");
-            if(searchInput) searchInput.value = activeDesign;
+            if(searchInput) searchInput.value = matchedActive;
             loadDesignData();
         }
     }
@@ -723,7 +792,9 @@
     function loadDesignData() {
         let dName = document.getElementById('designNo').value;
         if(!dName) return;
-        window.StorageDB.setItem('selected_design_number', dName);
+        if (window.StorageDB && typeof window.StorageDB.setItem === 'function') {
+            window.StorageDB.setItem('selected_design_number', dName);
+        }
 
         manualTotalDyeing = false;
         manualWeftMtrs = false;
@@ -733,40 +804,46 @@
         tblEdit.warp = false; tblEdit.weft = false;
         let cleanDNo = cleanDesignName(dName);
         
-        let partyOrders = JSON.parse(window.StorageDB.getItem('party_orders_data')) || [];
+        let partyOrders = readStoreJSON('party_orders_data', []);
         let matchedOrder = Array.isArray(partyOrders) ? partyOrders.find(o => {
-            let dNo = o.designNumber || o.designNo || '';
+            let dNo = o && (o.designNumber || o.designNo || '');
             return cleanDesignName(dNo) === cleanDNo;
         }) || {} : {};
         
-        let designMasters = JSON.parse(window.StorageDB.getItem('design_masters_data')) || [];
+        let designMasters = readStoreJSON('design_masters_data', []);
+        let warpEntries = readStoreJSON('warp_entry_data', []);
+        let weftEntries = readStoreJSON('weft_entry_data', []);
+        let foundWarp = pickLatestRecord(cleanDNo, warpEntries, designMasters, 'warpLines');
+        let foundWeft = pickLatestRecord(cleanDNo, weftEntries, designMasters, 'weftLines');
         let foundMaster = Array.isArray(designMasters) ? designMasters.find(d => {
-            let mName = d.name || d.designNo || '';
+            let mName = d && (d.name || d.designNo || '');
             return cleanDesignName(mName) === cleanDNo;
         }) || {} : {};
 
-        let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
-        let foundSpecKey = Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo);
+        let designSpecs = readStoreJSON('design_specs', {});
+        let foundSpecKey = (designSpecs && typeof designSpecs === 'object')
+            ? Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo)
+            : '';
         let sp = foundSpecKey ? designSpecs[foundSpecKey] : {};
 
-        let specStatus = (sp.status || matchedOrder.status || foundMaster.status || '').toLowerCase();
+        let specStatus = (sp.status || matchedOrder.status || foundWarp.status || foundWeft.status || foundMaster.status || '').toLowerCase();
         let cb = document.getElementById('top_completed_status');
         if(cb) cb.checked = (specStatus === 'completed');
 
-        document.getElementById('baseCount').value = foundMaster.warp1 || foundMaster.baseCount || sp.baseBeamCount || sp.warp || matchedOrder.baseBeamCount || '40 ccc';
-        document.getElementById('topBeamCount').value = foundMaster.warp2 || sp.topBeamCount || sp.warp2 || matchedOrder.topBeamCount || '';
-        document.getElementById('weftCount').value = foundMaster.weftCount || foundMaster.weft || sp.weftCount || sp.weft || matchedOrder.weftCount || '40 ccc';
-        document.getElementById('weftCount2').value = foundMaster.weft2 || sp.weft2 || matchedOrder.weft2 || '';
+        document.getElementById('baseCount').value = foundWarp.count1 || foundMaster.warp1 || foundMaster.baseCount || sp.baseBeamCount || sp.warp || matchedOrder.baseBeamCount || '40 ccc';
+        document.getElementById('topBeamCount').value = foundWarp.count2 || foundMaster.warp2 || sp.topBeamCount || sp.warp2 || matchedOrder.topBeamCount || '';
+        document.getElementById('weftCount').value = foundWeft.weftCount || foundWarp.weftCount || foundMaster.weftCount || foundMaster.weft || sp.weftCount || sp.weft || matchedOrder.weftCount || '40 ccc';
+        document.getElementById('weftCount2').value = foundWeft.weft2 || foundWarp.weft2 || foundMaster.weft2 || sp.weft2 || matchedOrder.weft2 || '';
 
         document.getElementById('finishReed').value = foundMaster.reed || sp.reed || sp.finishReed || matchedOrder.reed || '80';
         document.getElementById('finishPick').value = foundMaster.pick || sp.pick || sp.finishPick || matchedOrder.pick || '74';
         document.getElementById('finishWidth').value = foundMaster.width || sp.width || sp.finishWidth || matchedOrder.width || matchedOrder.finishWidth || '67.44';
 
-        let orderMtr = parseFloat(matchedOrder.orderMtr || matchedOrder.productionMeter || sp.yarnOrderMtr || sp.orderMtr || foundMaster.orderMtr) || 1000;
+        let orderMtr = parseFloat(matchedOrder.orderMtr || matchedOrder.productionMeter || sp.yarnOrderMtr || sp.orderMtr || foundWarp.orderMtr || foundMaster.orderMtr) || 1000;
         document.getElementById('orderMtr').value = orderMtr;
 
-        let savedOnloomReed = foundMaster.onloomReed || sp.onloomReed || matchedOrder.onloomReed;
-        let savedOnloomPick = foundMaster.onloomPick || sp.onloomPick || matchedOrder.onloomPick;
+        let savedOnloomReed = foundWarp.onloomReed || foundMaster.onloomReed || sp.onloomReed || matchedOrder.onloomReed;
+        let savedOnloomPick = foundWarp.onloomPick || foundWeft.weftPick || foundMaster.onloomPick || sp.onloomPick || matchedOrder.onloomPick;
         
         if (savedOnloomReed) {
             document.getElementById('onloomReed').value = savedOnloomReed;
@@ -793,7 +870,7 @@
         applyYarnCalcState(sp.yarnCalc);
         updateSellEditUI();
         Object.keys(manualField).forEach(updateFieldEditUI);
-        buildDynamicTables(sp, foundMaster);
+        buildDynamicTables(sp, foundMaster, foundWarp, foundWeft);
         calculateTopData();
     }
 
@@ -905,34 +982,32 @@
         });
     }
 
-    function buildDynamicTables(sp, foundMaster) {
-        let dWarp = document.getElementById('baseCount').value || '40 ccc';
-        let dWeft1 = document.getElementById('weftCount').value || '40 ccc';
-
-        let warpLines = [];
-        let weftLines = [];
-
+    function buildDynamicTables(sp, foundMaster, foundWarp, foundWeft) {
         let dNo = document.getElementById('designNo').value;
         let cleanDNo = cleanDesignName(dNo);
 
-        try {
-            let warpEntryData = JSON.parse(window.StorageDB.getItem("warp_entry_data") || "[]");
-            if (Array.isArray(warpEntryData)) {
-                let matchW = warpEntryData.find(w => cleanDesignName(w.designNo || w.name || w.design) === cleanDNo);
-                if (matchW && matchW.warpLines && matchW.warpLines.length > 0) warpLines = matchW.warpLines;
-            }
-        } catch(e) {}
+        let warpEntries = readStoreJSON('warp_entry_data', []);
+        let weftEntries = readStoreJSON('weft_entry_data', []);
+        let designMasters = readStoreJSON('design_masters_data', []);
 
-        try {
-            let weftEntryData = JSON.parse(window.StorageDB.getItem("weft_entry_data") || "[]");
-            if (Array.isArray(weftEntryData)) {
-                let matchF = weftEntryData.find(f => cleanDesignName(f.designNo || f.name || f.design) === cleanDNo);
-                if (matchF && matchF.weftLines && matchF.weftLines.length > 0) weftLines = matchF.weftLines;
-            }
-        } catch(e) {}
+        let wRec = foundWarp || pickLatestRecord(cleanDNo, warpEntries, designMasters, 'warpLines');
+        let fRec = foundWeft || pickLatestRecord(cleanDNo, weftEntries, designMasters, 'weftLines');
 
-        if (!warpLines.length) warpLines = (foundMaster && foundMaster.warpLines) ? foundMaster.warpLines : (sp.warpLines || []);
-        if (!weftLines.length) weftLines = (foundMaster && foundMaster.weftLines) ? foundMaster.weftLines : (sp.weftLines || []);
+        let warpLines = (wRec && Array.isArray(wRec.warpLines) && wRec.warpLines.length > 0)
+            ? wRec.warpLines
+            : ((foundMaster && Array.isArray(foundMaster.warpLines)) ? foundMaster.warpLines : (sp.warpLines || []));
+
+        let weftLines = (fRec && Array.isArray(fRec.weftLines) && fRec.weftLines.length > 0)
+            ? fRec.weftLines
+            : ((foundMaster && Array.isArray(foundMaster.weftLines)) ? foundMaster.weftLines : (sp.weftLines || []));
+
+        let warpRanges = (wRec && Array.isArray(wRec.warpRanges))
+            ? wRec.warpRanges
+            : ((foundMaster && Array.isArray(foundMaster.warpRanges)) ? foundMaster.warpRanges : (sp.warpRanges || []));
+
+        let weftRanges = (fRec && Array.isArray(fRec.weftRanges))
+            ? fRec.weftRanges
+            : ((foundMaster && Array.isArray(foundMaster.weftRanges)) ? foundMaster.weftRanges : (sp.weftRanges || []));
 
         let oReed = parseFloat(document.getElementById('onloomReed').value) || 72;
         let fWidth = parseFloat(document.getElementById('finishWidth').value) || 58;
@@ -948,8 +1023,8 @@
         let targetWeftPicks = Math.round(onloomWeftWidth * onloomPick) || 4991;
         window._lastWeftTarget = targetWeftPicks;
 
-        let resolvedWarp = resolvePatternRepeats(warpLines, foundMaster.warpRanges || sp.warpRanges, targetWarpEnds, 'warp');
-        let resolvedWeft = resolvePatternRepeats(weftLines, foundMaster.weftRanges || sp.weftRanges, targetWeftPicks, 'weft');
+        let resolvedWarp = resolvePatternRepeats(warpLines, warpRanges, targetWarpEnds, 'warp');
+        let resolvedWeft = resolvePatternRepeats(weftLines, weftRanges, targetWeftPicks, 'weft');
 
         const fresh = !!window._freshRebuild;
         const rowKey = (c, col) => (String(c || '').trim() + '||' + String(col || '').trim()).toLowerCase();
@@ -962,7 +1037,7 @@
         const savedWarp = (sp && sp.yarnCalc && sp.yarnCalc.warpRows) || [];
         resolvedWarp.forEach((w, idx) => {
             const sv = pickSaved(savedWarp, w, idx);
-            w = { count: sv.count || w.count, color: sv.color || w.color, rpt: sv.rpt || w.rpt, total: sv.ends || w.total };
+            w = { count: w.count || sv.count, color: w.color || sv.color, rpt: w.rpt, total: w.total };
             let autoMill = sv.mill || getMillNameFromKora(dNo, w.count) || '';
             warpHtml += `
                 <tr class="warp-row" data-index="${idx}">
@@ -987,7 +1062,7 @@
         const savedWeft = (sp && sp.yarnCalc && sp.yarnCalc.weftRows) || [];
         resolvedWeft.forEach((wf, idx) => {
             const sv = pickSaved(savedWeft, wf, idx);
-            wf = { count: sv.count || wf.count, color: sv.color || wf.color, rpt: sv.rpt || wf.rpt, total: sv.ends || wf.total };
+            wf = { count: wf.count || sv.count, color: wf.color || sv.color, rpt: wf.rpt, total: wf.total };
             let autoMill = sv.mill || getMillNameFromKora(dNo, wf.count) || '';
             weftHtml += `
                 <tr class="weft-row" data-index="${idx}">
@@ -1254,7 +1329,6 @@
         document.getElementById('costProduction').value = productionCost.toFixed(2);
 
         if (manualSellingRate) {
-            // Selling rate edited manually: keep it fixed, show the resulting profit %
             let sell = parseFloat(document.getElementById('costFabric').value) || 0;
             if (productionCost > 0) {
                 document.getElementById('costProfitPct').value = ((sell / productionCost - 1) * 100).toFixed(2);
@@ -1329,10 +1403,11 @@
         btns.forEach(b => { b.innerText = "⏳"; b.disabled = true; });
         window._freshRebuild = true;
         try {
+            if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
             const sel = document.getElementById('designNo');
             const cur = sel ? sel.value : '';
             await initDropdowns();
-            if (cur && sel.value !== cur) {
+            if (cur) {
                 sel.value = cur;
                 const si = document.getElementById('designSearchInput');
                 if (si) si.value = cur;
@@ -1364,7 +1439,7 @@
             const inp = document.getElementById('costFabric');
             inp.focus(); inp.select();
         } else {
-            calculateFinalCosting();   // back to profit %-based auto rate
+            calculateFinalCosting();
         }
     }
 
@@ -1382,7 +1457,7 @@
         let statusText = isCompleted ? 'completed' : 'running';
         let cleanDNo = cleanDesignName(dNo);
 
-        let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
+        let designSpecs = readStoreJSON('design_specs', {});
         let specKey = Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo) || dNo;
 
         if(!designSpecs[specKey]) designSpecs[specKey] = {};
@@ -1596,7 +1671,7 @@
         btn.innerText = "⏳ Saving...";
 
         let cleanDNo = cleanDesignName(dName);
-        let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
+        let designSpecs = readStoreJSON('design_specs', {});
         let specKey = Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo) || dName;
 
         if(!designSpecs[specKey]) designSpecs[specKey] = {};
@@ -1619,7 +1694,7 @@
 
         window.StorageDB.setItem('design_specs', JSON.stringify(designSpecs));
 
-        let yarnDataArray = JSON.parse(window.StorageDB.getItem('yarn_calculation_data')) || [];
+        let yarnDataArray = readStoreJSON('yarn_calculation_data', []);
         yarnDataArray = yarnDataArray.filter(d => cleanDesignName(d.designNo) !== cleanDNo); 
 
         document.querySelectorAll('#warpTableBody tr').forEach(r => {
@@ -1673,7 +1748,7 @@
         btn.innerText = "⏳ Saving...";
 
         let cleanDNo = cleanDesignName(dName);
-        let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
+        let designSpecs = readStoreJSON('design_specs', {});
         let specKey = Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo) || dName;
 
         if(!designSpecs[specKey]) designSpecs[specKey] = {};

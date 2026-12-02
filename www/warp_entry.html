@@ -353,6 +353,7 @@
 
 <script>
 let currentBaseSpecs = {};
+let warpLastSavedAt = 0;
 
 /* ============================================================
    SAFE STORAGE
@@ -409,6 +410,22 @@ document.addEventListener('DOMContentLoaded', async function () {
             if (e.target.matches('.inp-beam')) openSskrSettingsModal();
         });
     }
+});
+
+window.addEventListener('pageshow', async function (event) {
+    if (event.persisted) {
+        if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+        if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+        const sel = document.getElementById('designNo');
+        if (sel && sel.value) loadDesignData();
+    }
+});
+
+window.addEventListener('erp-cloud-synced', async function () {
+    if (Date.now() - warpLastSavedAt < 1500) return;
+    if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+    const sel = document.getElementById('designNo');
+    if (sel && sel.value) loadDesignData();
 });
 
 function openModal(modalId) {
@@ -678,8 +695,6 @@ function loadDesignData() {
     let weft1Resolved = (foundWarpEntry && foundWarpEntry.weftCount) || (matchedOrder && matchedOrder.weftCount) || (foundMaster && (foundMaster.weftCount || foundMaster.weft)) || currentBaseSpecs.weftCount || currentBaseSpecs.weft || '';
     let weft2Resolved = (foundWarpEntry && foundWarpEntry.weft2) || (matchedOrder && matchedOrder.weft2) || (foundMaster && foundMaster.weft2) || currentBaseSpecs.weft2 || '';
 
-    // Keep any saved Onloom value; otherwise calculate the default from Finish Reed/Pick.
-    // These fields remain editable in the Warp Pattern Entry form.
     const savedOnloomReed = (foundWarpEntry && foundWarpEntry.onloomReed) || (matchedOrder && matchedOrder.onloomReed) || (foundMaster && foundMaster.onloomReed) || currentBaseSpecs.onloomReed;
     const finishReedValue = (foundMaster && foundMaster.finishReed)
         || currentBaseSpecs.finishReed || (matchedOrder && matchedOrder.finishReed)
@@ -710,9 +725,18 @@ function loadDesignData() {
     document.getElementById('infoPick').value = onloomPickResolved;
     document.getElementById('infoWidth').value = onloomWidthResolved;
 
-    let effectiveLines = (foundWarpEntry && Array.isArray(foundWarpEntry.warpLines) && foundWarpEntry.warpLines.length > 0)
-        ? foundWarpEntry.warpLines
-        : (foundMaster && Array.isArray(foundMaster.warpLines) ? foundMaster.warpLines : []);
+    const hasEntryLines = foundWarpEntry && Array.isArray(foundWarpEntry.warpLines) && foundWarpEntry.warpLines.length > 0;
+    const hasMasterLines = foundMaster && Array.isArray(foundMaster.warpLines) && foundMaster.warpLines.length > 0;
+    let effectiveLines = [];
+    if (hasEntryLines && hasMasterLines) {
+        const tEntry = Date.parse(foundWarpEntry.updated_at || foundWarpEntry.timestamp || '') || 0;
+        const tMaster = Date.parse(foundMaster.updated_at || foundMaster.timestamp || '') || 0;
+        effectiveLines = tMaster > tEntry ? foundMaster.warpLines : foundWarpEntry.warpLines;
+    } else if (hasEntryLines) {
+        effectiveLines = foundWarpEntry.warpLines;
+    } else if (hasMasterLines) {
+        effectiveLines = foundMaster.warpLines;
+    }
 
     let effectiveRanges = (foundWarpEntry && Array.isArray(foundWarpEntry.warpRanges))
         ? foundWarpEntry.warpRanges
@@ -732,7 +756,6 @@ function loadDesignData() {
 
         effectiveLines.forEach(function (l) {
             if (!l) return;
-            // Keep the beam/layer assignment explicit for the 3D simulator.
             const savedBeam = l.beam || l.beamType || l.warpBeam || 'Ground';
             addWarpLine(l.count || '', warpLineColorName(l), savedBeam, l.seer || '', l.ends || '');
         });
@@ -907,7 +930,11 @@ function applyBulkColorChange() {
     if (confirm(`Are you sure you want to change all '${oldColor}' to '${newColor}'?`)) {
         let changedCount = 0;
         document.querySelectorAll('.inp-color').forEach(function (inp) {
-            if (inp.value.trim() === oldColor) { inp.value = newColor; changedCount++; }
+            if (inp.value.trim() === oldColor) {
+                inp.value = newColor;
+                inp.setAttribute('value', newColor);
+                changedCount++;
+            }
         });
         document.getElementById('bulkOldColor').value = '';
         document.getElementById('bulkNewColor').value = '';
@@ -1008,6 +1035,37 @@ async function quickCompleteToggle() {
     alert(`Design ${dNo} status '${isCompleted ? 'COMPLETED' : 'RUNNING'}' ah update aagiduchu ✅`);
 }
 
+async function warpEntryLocalFirstWrite(key, rawValue) {
+    if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+    const db = window.StorageDB && window.StorageDB.db;
+    if (db) {
+        await new Promise((resolve, reject) => {
+            let tx;
+            try {
+                tx = db.transaction("store", "readwrite");
+                tx.objectStore("store").put(String(rawValue), key);
+            } catch (err) { reject(err); return; }
+            tx.oncomplete = () => {
+                try {
+                    const verifyTx = db.transaction("store", "readonly");
+                    const verifyReq = verifyTx.objectStore("store").get(key);
+                    verifyReq.onsuccess = () => {
+                        if (String(verifyReq.result) === String(rawValue)) resolve();
+                        else reject(new Error("IndexedDB verification failed: " + key));
+                    };
+                    verifyReq.onerror = () => reject(verifyTx.error || new Error("IndexedDB verification read failed: " + key));
+                } catch (verifyError) { reject(verifyError); }
+            };
+            tx.onerror = () => reject(tx.error || new Error("IndexedDB write failed: " + key));
+            tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted: " + key));
+        });
+        window.StorageDB.cache[key] = String(rawValue);
+    } else {
+        localStorage.setItem(key, String(rawValue));
+        if (window.StorageDB) window.StorageDB.cache[key] = String(rawValue);
+    }
+}
+
 window.saveWarpDesign = async function () {
     if (!checkUserPermission()) { alert("Access Denied! You do not have permission to save entries on this page. ❌"); return; }
     const designElement = document.getElementById('designNo');
@@ -1048,7 +1106,6 @@ window.saveWarpDesign = async function () {
         const ends = endsElement.value.trim();
 
         if (count || color || ends) {
-            // Store one canonical beam value plus compatible aliases used by older 3D builds.
             lines.push({ count: count, color: color, beam: beam, beamType: beam, warpBeam: beam, seer: sskr, ends: ends });
         }
     });
@@ -1068,8 +1125,6 @@ window.saveWarpDesign = async function () {
         }
     });
 
-    // Double Cloth must contain both layer assignments; Top Beam and Seer sucker
-    // belong to the upper layer, while Ground belongs to the lower layer.
     const selectedFabricType = document.getElementById('infoType').value;
     if (String(selectedFabricType).trim().toLowerCase() === 'double cloth') {
         const hasGroundLayer = lines.some(line => String(line.beam || '').trim().toLowerCase() === 'ground');
@@ -1087,8 +1142,12 @@ window.saveWarpDesign = async function () {
     const originalText = saveBtn ? saveBtn.innerText : "💾 Save";
     if (saveBtn) { saveBtn.innerText = "⏳ Saving to Cloud..."; saveBtn.disabled = true; }
 
+    const saveTimestamp = new Date().toISOString();
+    warpLastSavedAt = Date.now();
     const patternData = {
         name: dNo, designNo: dNo,
+        updated_at: saveTimestamp,
+        timestamp: saveTimestamp,
         count1: document.getElementById('infoCount1').value.trim(),
         count2: document.getElementById('infoCount2').value.trim(),
         weftCount: document.getElementById('infoWeft1').value.trim(),
@@ -1096,8 +1155,6 @@ window.saveWarpDesign = async function () {
         orderMtr: document.getElementById('infoOrderMtr').value.trim(),
         topBeam: document.getElementById('infoTopBeam').value.trim(),
         type: selectedFabricType,
-        // Explicit construction metadata lets 3D/Graph pages identify Double Cloth
-        // consistently even when they read different local/cloud design collections.
         fabricType: selectedFabricType,
         weaveType: selectedFabricType,
         construction: selectedFabricType,
@@ -1118,7 +1175,7 @@ window.saveWarpDesign = async function () {
     if (!Array.isArray(warpEntryList)) warpEntryList = [];
     warpEntryList = warpEntryList.filter(w => cleanDesignName(w.name || w.designNo) !== cleanDNo && w.designNo !== "🔴 Live Warp Entry Preview");
     warpEntryList.push(patternData);
-    window.StorageDB.setItem('warp_entry_data', JSON.stringify(warpEntryList));
+    await warpEntryLocalFirstWrite('warp_entry_data', JSON.stringify(warpEntryList));
 
     const designSpecs = getLocalObject('design_specs');
     const specKey = Object.keys(designSpecs).find(function (k) { return cleanDesignName(k) === cleanDNo; }) || dNo;
@@ -1130,8 +1187,14 @@ window.saveWarpDesign = async function () {
     designSpecs[specKey].onloomPick = document.getElementById('infoPick').value.trim();
     designSpecs[specKey].onloomWidth = document.getElementById('infoWidth').value.trim();
 
-    window.StorageDB.setItem('design_specs', JSON.stringify(designSpecs));
-    window.StorageDB.setItem('design_masters_data', JSON.stringify(masters));
+    await warpEntryLocalFirstWrite('design_specs', JSON.stringify(designSpecs));
+    await warpEntryLocalFirstWrite('design_masters_data', JSON.stringify(masters));
+
+    if (window.markLocalDirty) {
+        window.markLocalDirty('warp_entry_data');
+        window.markLocalDirty('design_specs');
+        window.markLocalDirty('design_masters_data');
+    }
 
     try {
         if (window.supabaseSave) {

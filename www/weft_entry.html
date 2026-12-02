@@ -738,7 +738,6 @@
                 border-right: none !important;
             }
 
-            /* PRINT FIX: keep both pattern columns side-by-side on each A4 page */
             .print-flex-row {
                 display: grid !important;
                 grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
@@ -1205,6 +1204,8 @@
 
 
 <script>
+    let weftLastSavedAt = 0;
+
     window.showWeaveList = function(showAll) {
         let box = document.getElementById('weaveList');
         let cur = document.getElementById('infoWeave').value.trim().toLowerCase();
@@ -1335,6 +1336,22 @@ document.addEventListener('DOMContentLoaded', async function() {
             "Weft Entry load error. Browser console check pannunga."
         );
     }
+});
+
+window.addEventListener('pageshow', async function (event) {
+    if (event.persisted) {
+        if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+        if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+        const sel = document.getElementById('designNo');
+        if (sel && sel.value) loadWeftDesignData();
+    }
+});
+
+window.addEventListener('erp-cloud-synced', async function () {
+    if (Date.now() - weftLastSavedAt < 1500) return;
+    if (window.StorageDB && typeof window.StorageDB.reload === 'function') await window.StorageDB.reload();
+    const sel = document.getElementById('designNo');
+    if (sel && sel.value) loadWeftDesignData();
 });
 
 
@@ -1872,9 +1889,18 @@ function loadWeftDesignData() {
         sp.weave ||
         'Plain';
 
-    let effectiveLines = (foundWeftEntry && Array.isArray(foundWeftEntry.weftLines) && foundWeftEntry.weftLines.length > 0)
-        ? foundWeftEntry.weftLines
-        : (Array.isArray(foundMaster.weftLines) ? foundMaster.weftLines : []);
+    const hasEntryLines = foundWeftEntry && Array.isArray(foundWeftEntry.weftLines) && foundWeftEntry.weftLines.length > 0;
+    const hasMasterLines = Array.isArray(foundMaster.weftLines) && foundMaster.weftLines.length > 0;
+    let effectiveLines = [];
+    if (hasEntryLines && hasMasterLines) {
+        const tEntry = Date.parse(foundWeftEntry.updated_at || foundWeftEntry.timestamp || '') || 0;
+        const tMaster = Date.parse(foundMaster.updated_at || foundMaster.timestamp || '') || 0;
+        effectiveLines = tMaster > tEntry ? foundMaster.weftLines : foundWeftEntry.weftLines;
+    } else if (hasEntryLines) {
+        effectiveLines = foundWeftEntry.weftLines;
+    } else if (hasMasterLines) {
+        effectiveLines = foundMaster.weftLines;
+    }
 
     let effectiveRanges = (foundWeftEntry && Array.isArray(foundWeftEntry.weftRanges))
         ? foundWeftEntry.weftRanges
@@ -2316,7 +2342,6 @@ function applyBulkCountChange() {
         }
     });
 
-    // Keep the default Weft 1 count in sync so newly added rows use the new count.
     const defaultWeftCount = document.getElementById('infoWeft1');
     if (defaultWeftCount && defaultWeftCount.value.trim() === oldCount) {
         defaultWeftCount.value = newCount;
@@ -2375,6 +2400,10 @@ function applyBulkColorChange() {
 
                 inp.value =
                     newColor;
+                inp.setAttribute(
+                    'value',
+                    newColor
+                );
 
                 changedCount++;
             }
@@ -2405,7 +2434,7 @@ function addWeftLine(
     color = '',
     picks = '',
     insertAfterElem = null,
-    clothLayer = 'top'
+    clothLayer = ''
 ) {
     if (!count) {
         const w1 = document.getElementById('infoWeft1');
@@ -2418,6 +2447,13 @@ function addWeftLine(
         document.getElementById(
             'weftLinesContainer'
         );
+
+    if (!container) return;
+    if (!clothLayer) {
+        const existingRows = Array.from(container.querySelectorAll('.line-item'));
+        const insertIndex = insertAfterElem ? existingRows.indexOf(insertAfterElem) + 1 : existingRows.length;
+        clothLayer = insertIndex % 2 === 0 ? 'top' : 'bottom';
+    }
 
     let row =
         document.createElement('div');
@@ -2448,9 +2484,9 @@ function addWeftLine(
             value="${escapeHTML(picks)}">
 
         <select class="inp-cloth-layer" aria-label="Cloth layer">
-            <option value="top" ${clothLayer === 'top' ? 'selected' : ''}>Top Cloth</option>
-            <option value="bottom" ${clothLayer === 'bottom' ? 'selected' : ''}>Bottom Cloth</option>
-            <option value="auto" ${clothLayer === 'auto' ? 'selected' : ''}>Auto</option>
+            <option value="top" ${clothLayer === 'top' ? 'selected' : ''}>Top Pick (மேல்துணி)</option>
+            <option value="bottom" ${clothLayer === 'bottom' ? 'selected' : ''}>Bottom Pick (கீழ்த்துணி)</option>
+            <option value="auto" ${clothLayer === 'auto' ? 'selected' : ''}>Auto (Top 1 → Bottom 1)</option>
         </select>
 
         <div class="action-cell-row">
@@ -2795,7 +2831,6 @@ function reverseWeftEntries() {
    RANGE VALIDATION
 ============================================================ */
 
-/* ===== PATTERN SET BRACKET HELPERS ===== */
 function buildRangeLayout(lineCount, ranges) {
     const valid = [];
     (Array.isArray(ranges) ? ranges : []).forEach(function (r, index) {
@@ -2808,8 +2843,6 @@ function buildRangeLayout(lineCount, ranges) {
         }
     });
 
-    // Preserve every entered set. A containing set is used only to calculate
-    // nested subtotals; partial overlaps and identical ranges remain valid.
     valid.forEach(function (node) {
         const containers = valid.filter(function (other) {
             return other !== node && other.start <= node.start && other.end >= node.end &&
@@ -2821,9 +2854,6 @@ function buildRangeLayout(lineCount, ranges) {
         if (node.parent) node.parent.children.push(node);
     });
 
-    // Bracket order: innermost/smallest range is nearest to PICKS (left),
-    // and its containing outer range is placed to the right.
-    // Every overlapping or identical entered range receives its own lane.
     const laneNodes = [];
     valid.slice().sort(function (a, b) {
         const aLength = a.end - a.start;
@@ -2857,9 +2887,6 @@ function rangeNodeTotal(node, base, mult) {
     let sum = 0;
     for (let i = node.start - 1; i < node.end; i++) {
         let nestedMultiplier = node.set;
-        // Only sets fully contained by this set contribute to its subtotal.
-        // Ancestor and partial-overlap multipliers are intentionally excluded.
-        // Use the layout's complete node list, attached by buildRangeLayout.
         (node._allNodes || []).forEach(function (other) {
             if (other !== node && other.start >= node.start && other.end <= node.end &&
                 (other.start > node.start || other.end < node.end) &&
@@ -3317,6 +3344,37 @@ async function quickCompleteToggle() {
    SAVE WEFT DESIGN (ROBUST MULTI-STORE & CLOUD SYNC)
 ============================================================ */
 
+async function weftEntryLocalFirstWrite(key, rawValue) {
+    if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+    const db = window.StorageDB && window.StorageDB.db;
+    if (db) {
+        await new Promise((resolve, reject) => {
+            let tx;
+            try {
+                tx = db.transaction("store", "readwrite");
+                tx.objectStore("store").put(String(rawValue), key);
+            } catch (err) { reject(err); return; }
+            tx.oncomplete = () => {
+                try {
+                    const verifyTx = db.transaction("store", "readonly");
+                    const verifyReq = verifyTx.objectStore("store").get(key);
+                    verifyReq.onsuccess = () => {
+                        if (String(verifyReq.result) === String(rawValue)) resolve();
+                        else reject(new Error("IndexedDB verification failed: " + key));
+                    };
+                    verifyReq.onerror = () => reject(verifyTx.error || new Error("IndexedDB verification read failed: " + key));
+                } catch (verifyError) { reject(verifyError); }
+            };
+            tx.onerror = () => reject(tx.error || new Error("IndexedDB write failed: " + key));
+            tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted: " + key));
+        });
+        window.StorageDB.cache[key] = String(rawValue);
+    } else {
+        localStorage.setItem(key, String(rawValue));
+        if (window.StorageDB) window.StorageDB.cache[key] = String(rawValue);
+    }
+}
+
 async function saveWeftDesign() {
 
     if (!checkUserPermission()) {
@@ -3363,6 +3421,7 @@ async function saveWeftDesign() {
     let status = isCompleted ? 'completed' : 'running';
 
     let nowISO = new Date().toISOString();
+    weftLastSavedAt = Date.now();
 
     let masterData = {
         name: dNo,
@@ -3388,13 +3447,13 @@ async function saveWeftDesign() {
     } else {
         masters[idx] = { ...masters[idx], ...masterData };
     }
-    window.StorageDB.setItem('design_masters_data', JSON.stringify(masters));
+    await weftEntryLocalFirstWrite('design_masters_data', JSON.stringify(masters));
 
     let weftEntryList = safeParseJSON(window.StorageDB.getItem('weft_entry_data'), []);
     if (!Array.isArray(weftEntryList)) weftEntryList = [];
     weftEntryList = weftEntryList.filter(w => cleanDesignName(w.name || w.designNo) !== cleanDNo);
     weftEntryList.push(masterData);
-    window.StorageDB.setItem('weft_entry_data', JSON.stringify(weftEntryList));
+    await weftEntryLocalFirstWrite('weft_entry_data', JSON.stringify(weftEntryList));
 
     let designSpecs = safeParseJSON(window.StorageDB.getItem('design_specs'), {});
     let specKey = Object.keys(designSpecs).find(k => cleanDesignName(k) === cleanDNo) || dNo;
@@ -3407,9 +3466,15 @@ async function saveWeftDesign() {
     designSpecs[specKey].weftWidth = document.getElementById('infoWeftWidth').value.trim();
     designSpecs[specKey].weftPick = document.getElementById('infoPick').value.trim();
     designSpecs[specKey].weaveType = document.getElementById('infoWeave').value.trim();
-    window.StorageDB.setItem('design_specs', JSON.stringify(designSpecs));
+    await weftEntryLocalFirstWrite('design_specs', JSON.stringify(designSpecs));
 
-    window.StorageDB.setItem('last_edit_timestamp', Date.now().toString());
+    await weftEntryLocalFirstWrite('last_edit_timestamp', Date.now().toString());
+
+    if (window.markLocalDirty) {
+        window.markLocalDirty('design_masters_data');
+        window.markLocalDirty('weft_entry_data');
+        window.markLocalDirty('design_specs');
+    }
 
     let cloudSuccess = true;
     try {
