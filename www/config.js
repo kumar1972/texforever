@@ -383,17 +383,25 @@ function getTimeKey(key) { return ("__texforever_local_time__" + key); }
 
 function markLocalDirty(key) {
     try {
-        if (window.StorageDB) {
-            window.StorageDB.setItem(getDirtyKey(key), "1");
-            window.StorageDB.setItem(getTimeKey(key), String(Date.now()));
+        const store = window.StorageDB;
+        const previousRaw = store ? store.getItem(getTimeKey(key)) : localStorage.getItem(getTimeKey(key));
+        const previous = Number(previousRaw) || 0;
+        // Monotonic version even when two saves happen in the same millisecond.
+        const nextVersion = Math.max(Date.now(), previous + 1);
+        if (store) {
+            store.setItem(getTimeKey(key), String(nextVersion));
+            store.setItem(getDirtyKey(key), "1");
         } else {
+            localStorage.setItem(getTimeKey(key), String(nextVersion));
             localStorage.setItem(getDirtyKey(key), "1");
-            localStorage.setItem(getTimeKey(key), String(Date.now()));
         }
     } catch (error) {
         console.warn("Unable to mark dirty:", key);
     }
 }
+// Expose the dirty marker so pages that commit directly to IndexedDB can
+// protect their freshly saved records from an in-flight cloud-to-local merge.
+window.markLocalDirty = markLocalDirty;
 
 function clearLocalDirty(key) {
     try {
@@ -679,6 +687,13 @@ async function cloudSave(key, data) {
         return false;
     }
     if (!window.supabaseClient || !navigator.onLine) { return false; }
+
+    // Capture the local edit version before the network write. A newer edit may
+    // happen while this request is in flight; never clear its dirty marker.
+    const localVersionBefore = window.StorageDB
+        ? window.StorageDB.getItem(getTimeKey(key))
+        : localStorage.getItem(getTimeKey(key));
+
     try {
         const { error } = await window.supabaseClient
             .from('erp_sync_data')
@@ -686,8 +701,20 @@ async function cloudSave(key, data) {
 
         if (error) throw error;
 
-        clearLocalDirty(key);
-        removeQueueItem(key);
+        const localVersionAfter = window.StorageDB
+            ? window.StorageDB.getItem(getTimeKey(key))
+            : localStorage.getItem(getTimeKey(key));
+
+        // Only mark clean if the local version is still the one we uploaded.
+        // If it changed during the request, keep dirty so the newer local data
+        // is pushed on the next sync.
+        if (String(localVersionAfter || "") === String(localVersionBefore || "")) {
+            clearLocalDirty(key);
+            removeQueueItem(key);
+        } else {
+            console.warn("Cloud save completed for an older local version; newer edit remains dirty:", key);
+        }
+
         console.log("☁️ Cloud Saved:", key);
         return true;
     } catch (error) {
@@ -970,7 +997,33 @@ async function syncAllCloudData() {
 
             // FIX: design lists are MERGED (local-only records are kept), never blindly overwritten by an older cloud copy
             if (window.ERP_MERGE_KEYS.indexOf(key) !== -1) {
+                // A page save marks this key dirty after writing its local data.
+                // While dirty, never merge cloud data back over the user's latest
+                // local edit: cloud timestamps can be a few milliseconds newer.
+                if (isLocalDirty(key)) {
+                    synced++;
+                    continue;
+                }
+                // Snapshot the local edit timestamp before the network read.
+                // cloudSave() can clear the dirty flag after upload, even while
+                // this older cloudLoad request is still returning stale data.
+                const localVersionBefore = window.StorageDB
+                    ? window.StorageDB.getItem(getTimeKey(key))
+                    : localStorage.getItem(getTimeKey(key));
+
                 const cd = await cloudLoad(key, null);
+
+                // Re-check both dirty status and the edit version after network.
+                // A save may have completed and cleared dirty while this request
+                // was in flight; the timestamp still reveals that newer edit.
+                const localVersionAfter = window.StorageDB
+                    ? window.StorageDB.getItem(getTimeKey(key))
+                    : localStorage.getItem(getTimeKey(key));
+                if (isLocalDirty(key) ||
+                    String(localVersionAfter || "") !== String(localVersionBefore || "")) {
+                    synced++;
+                    continue;
+                }
                 const ld = window.localLoad(key, null);
                 if (Array.isArray(cd) && Array.isArray(ld)) {
                     window.localSave(key, mergeDesignArrays(ld, cd));
@@ -1070,33 +1123,6 @@ window.pushLocalToCloud = async function () {
         } catch (e) { console.warn("Safe Local push skipped:", key, e); }
     }
     return { ok: true, count: n, skippedClean: skippedClean };
-};
-
-// One-time local-first migration when Cloud Sync is switched ON.
-// Marks existing local ERP keys dirty, then uses safe push (design arrays merge).
-window.migrateLocalDataToCloud = async function () {
-    if (!window.isCloudSyncActive()) return { ok: false, msg: "Cloud Sync OFF" };
-    if (!navigator.onLine) return { ok: false, msg: "Offline" };
-    if (!window.supabaseClient) {
-        const connected = await window.initializeSupabase(false);
-        if (!connected || !window.supabaseClient) return { ok: false, msg: "Supabase connect ஆகவில்லை" };
-    }
-
-    let marked = 0;
-    for (const key of window.erpCloudKeys) {
-        try {
-            if (window.isCloudExcludedKey && window.isCloudExcludedKey(key)) continue;
-            const data = window.localLoad(key, null);
-            if (data === null || data === undefined || data === "") continue;
-            if (Array.isArray(data) && data.length === 0) continue;
-            if (typeof data === "object" && !Array.isArray(data) && Object.keys(data).length === 0) continue;
-            markLocalDirty(key);
-            marked++;
-        } catch (e) { console.warn("Local migration mark skipped:", key, e); }
-    }
-
-    const result = await window.pushLocalToCloud();
-    return { ok: !!(result && result.ok), marked: marked, uploaded: result ? result.count : 0, skipped: result ? result.skippedClean : 0 };
 };
 
 // ============================================================

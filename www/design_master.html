@@ -680,7 +680,10 @@
     const dmRemove = (k) => (window.StorageDB ? window.StorageDB.removeItem(k) : window.StorageDB.removeItem(k));
 
     const DESIGN_DATA_KEYS = ['design_specs', 'pre_design_numbers', 'design_masters_data', 'weave_designs',
-                              'warp_entry_data', 'weft_entry_data', 'denting_drawing_data', 'tex_master_designs'];
+                              'warp_entry_data', 'weft_entry_data', 'denting_drawing_data', 'tex_master_designs',
+                              // Also prune the independent 3D page cache/edit keys so deleted designs
+                              // cannot reappear in the Weave 3D dropdown after local/cloud refresh.
+                              'w3d_designs_cache', 'w3d_local_edits'];
     const PENDING_CLOUD_DELETES_KEY = '__pending_cloud_design_deletes__';
     const OFFLINE_QUEUE_KEY = '__texforever_offline_queue__';
     const DESIGN_NAME_FIELDS = ['designNo', 'design_no', 'designName', 'design', 'name'];

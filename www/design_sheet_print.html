@@ -1055,11 +1055,34 @@ document.addEventListener("DOMContentLoaded", function(){
         ? window.StorageDB.ready
         : Promise.resolve();
 
-    ready.then(function(){
+    ready.then(async function(){
+        if (window.StorageDB && typeof window.StorageDB.reload === "function") {
+            await window.StorageDB.reload();
+        }
         initDropdown();
         loadCompanySettings();
     });
 
+});
+
+window.addEventListener("pageshow", async function(){
+    if (window.StorageDB && window.StorageDB.ready) {
+        await window.StorageDB.ready;
+    }
+    if (window.StorageDB && typeof window.StorageDB.reload === "function") {
+        await window.StorageDB.reload();
+    }
+    initDropdown();
+    const sel = document.getElementById("designNumber");
+    if (sel && sel.value) loadDesignDetails();
+});
+
+window.addEventListener("erp-cloud-synced", async function(){
+    if (window.StorageDB && typeof window.StorageDB.reload === "function") {
+        await window.StorageDB.reload();
+    }
+    const sel = document.getElementById("designNumber");
+    if (sel && sel.value) loadDesignDetails();
 });
 
 function loadCompanySettings(){
@@ -1106,9 +1129,10 @@ function loadCompanySettings(){
 
 function storeRaw(key){
     if(window.StorageDB && typeof window.StorageDB.getItem === "function"){
-        return window.StorageDB.getItem(key);
+        const v = window.StorageDB.getItem(key);
+        if (v !== null && v !== undefined && v !== "") return v;
     }
-    return localStorage.getItem(key);
+    try { return localStorage.getItem(key); } catch (e) { return null; }
 }
 
 function normalizeKey(s){
@@ -1133,38 +1157,91 @@ function cleanDesignName(str){
 
 }
 
+function recordTime(rec){
+    if(!rec || typeof rec !== "object") return 0;
+    return Date.parse(rec.updated_at || rec.timestamp || rec.updated || "") || 0;
+}
+
+function pickLatestEntry(cleanDNo, entryList, masterList, linesProp){
+    const entries = Array.isArray(entryList)
+        ? entryList.filter(w => w && cleanDesignName(w.designNo || w.name || w.design || w.designNumber || w.design_no) === cleanDNo)
+        : [];
+    const masters = Array.isArray(masterList)
+        ? masterList.filter(m => m && cleanDesignName(m.name || m.designNo || m.design) === cleanDNo)
+        : [];
+
+    const latestEntry = entries.length ? entries[entries.length - 1] : null;
+    const latestMaster = masters.length ? masters[masters.length - 1] : null;
+
+    const entryHasLines = latestEntry && Array.isArray(latestEntry[linesProp]) && latestEntry[linesProp].length > 0;
+    const masterHasLines = latestMaster && Array.isArray(latestMaster[linesProp]) && latestMaster[linesProp].length > 0;
+
+    if(entryHasLines && masterHasLines){
+        return recordTime(latestMaster) > recordTime(latestEntry) ? latestMaster : latestEntry;
+    }
+    if(entryHasLines) return latestEntry;
+    if(masterHasLines) return latestMaster;
+    return latestEntry || latestMaster || {};
+}
+
 let allCombinedDesigns = [];
 
 function initDropdown(){
 
     let preDesignList =
         JSON.parse(
-            storeRaw("pre_design_numbers")
+            storeRaw("pre_design_numbers") || "[]"
         ) || [];
 
     let designMastersList =
         JSON.parse(
-            storeRaw("design_masters_data")
+            storeRaw("design_masters_data") || "[]"
+        ) || [];
+
+    let warpEntryList =
+        JSON.parse(
+            storeRaw("warp_entry_data") || "[]"
+        ) || [];
+
+    let weftEntryList =
+        JSON.parse(
+            storeRaw("weft_entry_data") || "[]"
         ) || [];
 
     let specs =
         JSON.parse(
-            storeRaw("design_specs")
+            storeRaw("design_specs") || "{}"
         ) || {};
 
     let masterNames =
         Array.isArray(designMastersList)
         ? designMastersList
-            .map(d => d.name || d.designNo)
+            .map(d => d && (d.name || d.designNo))
+            .filter(Boolean)
+        : [];
+
+    let warpNames =
+        Array.isArray(warpEntryList)
+        ? warpEntryList
+            .map(w => w && (w.designNo || w.name || w.design))
+            .filter(Boolean)
+        : [];
+
+    let weftNames =
+        Array.isArray(weftEntryList)
+        ? weftEntryList
+            .map(f => f && (f.designNo || f.name || f.design))
             .filter(Boolean)
         : [];
 
     allCombinedDesigns =
         Array.from(
             new Set([
-                ...preDesignList,
+                ...(Array.isArray(preDesignList) ? preDesignList : []),
                 ...masterNames,
-                ...Object.keys(specs)
+                ...warpNames,
+                ...weftNames,
+                ...Object.keys(specs || {})
             ])
         ).filter(Boolean);
 
@@ -1200,14 +1277,15 @@ function initDropdown(){
             "selected_design_number"
         );
 
-    if(
-        activeDesign &&
-        allCombinedDesigns.includes(activeDesign)
-    ){
+    const matchedActive = activeDesign
+        ? allCombinedDesigns.find(d => cleanDesignName(d) === cleanDesignName(activeDesign))
+        : "";
 
-        hiddenSelect.value = activeDesign;
+    if(matchedActive){
+
+        hiddenSelect.value = matchedActive;
         let searchInput = document.getElementById("designSearchInput");
-        if(searchInput) searchInput.value = activeDesign;
+        if(searchInput) searchInput.value = matchedActive;
         loadDesignDetails();
 
     }
@@ -1306,6 +1384,9 @@ function loadDesignDetails(){
 
     }
 
+    if (window.StorageDB && typeof window.StorageDB.setItem === "function") {
+        window.StorageDB.setItem("selected_design_number", dName);
+    }
     localStorage.setItem(
         "selected_design_number",
         dName
@@ -1318,13 +1399,13 @@ function loadDesignDetails(){
         JSON.parse(
             storeRaw(
                 "design_masters_data"
-            )
+            ) || "[]"
         ) || [];
 
     let foundMaster =
         Array.isArray(designMastersList)
         ? designMastersList.find(
-            d =>
+            d => d &&
             cleanDesignName(
                 d.name || d.designNo
             ) === cleanDNo
@@ -1333,20 +1414,20 @@ function loadDesignDetails(){
 
     let specs =
         JSON.parse(
-            storeRaw("design_specs")
+            storeRaw("design_specs") || "{}"
         ) || {};
 
     let specKey =
-        Object.keys(specs).find(
+        (specs && typeof specs === "object")
+        ? Object.keys(specs).find(
             k =>
             cleanDesignName(k) === cleanDNo
-        );
+          )
+        : undefined;
 
     let sp =
         specKey ? specs[specKey] : {};
 
-    // Read the latest saved Entry records first for this design.
-    // Warp/Weft Entry Save already writes to these shared StorageDB keys.
     function readEntryList(key) {
         let raw = storeRaw(key);
         if (!raw) return [];
@@ -1367,22 +1448,11 @@ function loadDesignDetails(){
         return [];
     }
 
-    function latestEntryForDesign(list) {
-        for (let i = list.length - 1; i >= 0; i--) {
-            let entry = list[i];
-            let entryName = entry && (
-                entry.name || entry.designNo || entry.designNumber ||
-                entry.design_no || entry.design_number
-            );
-            if (entry && cleanDesignName(entryName) === cleanDNo) return entry;
-        }
-        return {};
-    }
+    const warpEntryList = readEntryList("warp_entry_data");
+    const weftEntryList = readEntryList("weft_entry_data");
+    const latestWarpEntry = pickLatestEntry(cleanDNo, warpEntryList, designMastersList, "warpLines");
+    const latestWeftEntry = pickLatestEntry(cleanDNo, weftEntryList, designMastersList, "weftLines");
 
-    const latestWarpEntry = latestEntryForDesign(readEntryList("warp_entry_data"));
-    const latestWeftEntry = latestEntryForDesign(readEntryList("weft_entry_data"));
-
-    // Entry-specific saved values override older Master/Specs snapshots.
     foundMaster = Object.assign({}, foundMaster, latestWarpEntry, latestWeftEntry);
 
     if (latestWarpEntry.onloomReed) foundMaster.onloomReed = latestWarpEntry.onloomReed;
@@ -1394,13 +1464,13 @@ function loadDesignDetails(){
         JSON.parse(
             storeRaw(
                 "party_orders_data"
-            )
+            ) || "[]"
         ) || [];
 
     let foundOrder =
         Array.isArray(orders)
         ? orders.find(
-            o =>
+            o => o &&
             cleanDesignName(
                 o.designNumber ||
                 o.designNo
@@ -1478,6 +1548,7 @@ function loadDesignDetails(){
     }
 
     let warp1 =
+        latestWarpEntry.count1 ||
         foundMaster.warp1 ||
         sp.baseBeamCount ||
         sp.warp ||
@@ -1488,6 +1559,7 @@ function loadDesignDetails(){
         "-";
 
     let warp2 =
+        latestWarpEntry.count2 ||
         foundMaster.warp2 ||
         sp.topBeamCount ||
         sp.warp2 ||
@@ -1501,6 +1573,8 @@ function loadDesignDetails(){
         : warp1;
 
     let weft1 =
+        latestWeftEntry.weftCount ||
+        latestWarpEntry.weftCount ||
         foundMaster.weftCount ||
         foundMaster.weft ||
         sp.weftCount ||
@@ -1509,6 +1583,8 @@ function loadDesignDetails(){
         "-";
 
     let weft2 =
+        latestWeftEntry.weft2 ||
+        latestWarpEntry.weft2 ||
         foundMaster.weft2 ||
         sp.weft2 ||
         foundOrder.weft2 ||
@@ -1523,6 +1599,7 @@ function loadDesignDetails(){
         foundOrder.orderMtr ||
         foundOrder.productionMeter ||
         foundOrder.prodMtr ||
+        latestWarpEntry.orderMtr ||
         foundMaster.orderMtr ||
         sp.yarnOrderMtr ||
         sp.orderMtr ||
@@ -1551,6 +1628,9 @@ function loadDesignDetails(){
     document.getElementById(
         "hdrType"
     ).innerText =
+        latestWarpEntry.fabricType ||
+        latestWarpEntry.weaveType ||
+        latestWarpEntry.type ||
         foundMaster.type ||
         sp.type ||
         foundOrder.weaveType ||
@@ -1584,6 +1664,7 @@ function loadDesignDetails(){
         : "-";
 
     let storedWeftWidth =
+        latestWeftEntry.weftWidth ||
         foundMaster.weftWidth ||
         sp.weftWidth;
 
@@ -1618,6 +1699,7 @@ function loadDesignDetails(){
     document.getElementById(
         "weftHdrWeave"
     ).innerText =
+        latestWeftEntry.weaveType ||
         foundOrder.weaveType ||
         foundMaster.weaveType ||
         foundMaster.type ||
@@ -1674,10 +1756,10 @@ function loadDesignDetails(){
     let globalWarpData = JSON.parse(storeRaw("warp_pattern_data") || "{}");
     let globalWeftData = JSON.parse(storeRaw("weft_pattern_data") || "{}");
 
-    let rawWarpLines = foundMaster.warpLines || sp.warpLines || foundMaster.warpPattern || sp.warpPattern || findByDesignKey(globalWarpData, dName) || findInStores(warpStores, dName, ["warpLines", "warpPattern"]) || [];
-    let rawWarpRanges = foundMaster.warpRanges || sp.warpRanges || foundMaster.warpRange || sp.warpRange || findInStores(warpStores, dName, ["warpRanges", "warpRange"]) || [];
-    let rawWeftLines = foundMaster.weftLines || sp.weftLines || foundMaster.weftPattern || sp.weftPattern || findByDesignKey(globalWeftData, dName) || findInStores(weftStores, dName, ["weftLines", "weftPattern"]) || [];
-    let rawWeftRanges = foundMaster.weftRanges || sp.weftRanges || foundMaster.weftRange || sp.weftRange || findInStores(weftStores, dName, ["weftRanges", "weftRange"]) || [];
+    let rawWarpLines = (Array.isArray(latestWarpEntry.warpLines) && latestWarpEntry.warpLines.length > 0 ? latestWarpEntry.warpLines : null) || foundMaster.warpLines || sp.warpLines || foundMaster.warpPattern || sp.warpPattern || findByDesignKey(globalWarpData, dName) || findInStores(warpStores, dName, ["warpLines", "warpPattern"]) || [];
+    let rawWarpRanges = (Array.isArray(latestWarpEntry.warpRanges) ? latestWarpEntry.warpRanges : null) || foundMaster.warpRanges || sp.warpRanges || foundMaster.warpRange || sp.warpRange || findInStores(warpStores, dName, ["warpRanges", "warpRange"]) || [];
+    let rawWeftLines = (Array.isArray(latestWeftEntry.weftLines) && latestWeftEntry.weftLines.length > 0 ? latestWeftEntry.weftLines : null) || foundMaster.weftLines || sp.weftLines || foundMaster.weftPattern || sp.weftPattern || findByDesignKey(globalWeftData, dName) || findInStores(weftStores, dName, ["weftLines", "weftPattern"]) || [];
+    let rawWeftRanges = (Array.isArray(latestWeftEntry.weftRanges) ? latestWeftEntry.weftRanges : null) || foundMaster.weftRanges || sp.weftRanges || foundMaster.weftRange || sp.weftRange || findInStores(weftStores, dName, ["weftRanges", "weftRange"]) || [];
 
     let warpLines = parseDataSafely(rawWarpLines);
     let warpRanges = parseDataSafely(rawWarpRanges);
@@ -2435,8 +2517,6 @@ function closePreviewModal(){
 
 function printPreview(){
 
-    // The design picker is searchable; its visible input is the reliable
-    // current selection, while the hidden select is kept as a fallback.
     let visibleDesignInput = document.getElementById("designSearchInput");
     let designSelect = document.getElementById("designNumber");
 
@@ -2445,9 +2525,6 @@ function printPreview(){
         (designSelect && designSelect.value.trim()) ||
         (localStorage.getItem("selected_design_number") || "").trim();
 
-    // Keep the original selected design text for the PDF filename.
-    // The hidden preview-title is a fallback for older printer.js versions
-    // that do not read appPrint's second (explicitJobName) argument.
     let safeDesignNumber = designNumber
         ? designNumber.replace(/[\\/:*?"<>|]/g, "-").trim()
         : "Design_Sheet_Print";
@@ -2456,14 +2533,9 @@ function printPreview(){
         ? safeDesignNumber.replace(/^#\s*/, "") + "_Design_Print"
         : "Design_Sheet_Print";
 
-    // Android Chrome may use the current page title when the printer helper
-    // is an older cached version. Set it before opening the print dialog.
     document.title = jobName;
     window.TEX_PRINT_JOB_NAME = jobName;
 
-    // This page opens inside the dashboard iframe, so the Save dialog takes
-    // the PARENT page title ("TEXFOREVER"). Set the parent/top title too,
-    // then restore it after printing.
     let _parentDocs = [];
     try {
         [window.parent, window.top].forEach(function(w){
@@ -2484,8 +2556,6 @@ function printPreview(){
     let content = document.getElementById("previewContent");
     let html = content ? content.innerHTML : "";
 
-    // printer.js versions that infer the name from print content can now
-    // identify the design number without changing any visible print layout.
     html = '<div class="preview-title" style="display:none">' +
         jobName.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") +
         '</div>' + html;

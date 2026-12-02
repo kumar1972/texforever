@@ -16,8 +16,6 @@
 
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif;}
 
-html,body{width:100%;min-height:100vh;background:#030712;color:#1E2B23;}
-
 html,body{width:100%;min-height:100vh;background:#fff;color:#1E2B23;}
 
 body{padding:0;display:flex;flex-direction:column;align-items:center;}
@@ -101,9 +99,9 @@ input:focus, select:focus{border-color:#4A7C59;box-shadow:0 0 0 3px rgba(74,124,
 
 .matrix-grid-container{
     height: 60vh; 
-    overflow: auto; /* ஸ்கிரோல் செய்ய ஏதுவாக */
+    overflow: auto;
     position: relative; 
-    touch-action: none; /* Custom pointer drag/pinch; prevents browser gesture cancellation */
+    touch-action: none;
     padding: 10px; 
     border: 1px solid #D1DED1; 
     border-radius: 10px; 
@@ -225,7 +223,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
     <!-- 1. TOP DESIGN DROPDOWN -->
     <div class="pm-form-box top-config-box" style="position: relative;">
         <label class="pm-label-w">🎨 Select Design</label>
-        <!-- Searchable Text Input -->
         <input
             type="text"
             id="designSearchInput"
@@ -234,7 +231,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             onfocus="openDesignDropdownList()"
             style="width:100%; padding:12px 14px; border-radius:8px; border:1px solid #D1DED1; background:#FFFFFF; color:#1E2B23; font-size:12px; font-weight:600; outline:none;"
         />
-        <!-- Custom Dropdown List Box -->
         <div
             id="designDropdownList"
             style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 220px; overflow-y: auto; background: #FFFFFF; border: 1px solid #D1DED1; border-radius: 8px; z-index: 999; box-shadow: 0 4px 12px rgba(0,0,0,0.15); margin-top: 4px;">
@@ -325,9 +321,7 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
                 </label>
             </div>
             
-            <!-- Weave Type Dropdown -->
-            <select id="weaveType" onchange="onWeaveChange()" style="margin-top:8px;">
-            </select>
+            <select id="weaveType" onchange="onWeaveChange()" style="margin-top:8px;"></select>
 
             <div id="gridEditorSection" style="display:flex;">
                 <div class="grid-controls">
@@ -351,7 +345,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
                         <div id="matrixZoomLayer" class="matrix-zoom-layer"></div>
                     </div>
 
-                    <!-- LIVE VIEW BOX -->
                     <div class="fabric-preview-wrap" id="fabricPreviewWrap">
                         <div class="fp-drag-handle" id="fpDragHandle">
                             <span>⠿ Live Weave</span>
@@ -410,7 +403,12 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             }
             return v === undefined ? null : v;
         },
-        set(k, v) { if (window.StorageDB) window.StorageDB.setItem(k, v); else localStorage.setItem(k, v); }
+        set(k, v) {
+            if (window.StorageDB && typeof window.StorageDB.setItem === "function") {
+                try { window.StorageDB.setItem(k, v, true); } catch(e) { window.StorageDB.setItem(k, v); }
+            }
+            try { localStorage.setItem(k, v); } catch(e) {}
+        }
     };
 
     function safeJSON(key, fallback=null) { 
@@ -431,10 +429,9 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
     let historyStack = [];
     let allCloudDesigns = [];
     let activeDesignObj = null;
+    let activeWarpEntryData = null;
     let copiedColData = null;
 
-    // Unified weave library: built-in patterns + user-saved Pre-Stock designs.
-    // Uses the same Supabase/local key as the previous Pre-Stock editor for compatibility.
     const PRE_STOCK_BITMAP_CLOUD_KEY = "pre_stock_bitmap_designs";
     const preDefinedDesigns = (() => {
         const designs = {};
@@ -464,7 +461,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
                 for (let c = 0; c < topEnds; c++) {
                     row[c] = ((c - r + topEnds) % topEnds) < Math.max(1, Math.floor(topEnds / 2)) ? 1 : 0;
                 }
-                // Periodic layer-interchange stitch: bottom warp binds to the upper weft.
                 row[topEnds + ((r * 2) % bottomEnds)] = 1;
                 matrix.push(row);
             }
@@ -474,53 +470,40 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
                 for (let c = 0; c < bottomEnds; c++) {
                     row[topEnds + c] = ((c - r + bottomEnds) % bottomEnds) < Math.max(1, Math.floor(bottomEnds / 2)) ? 1 : 0;
                 }
-                // Complementary stitch point secures the lower layer.
                 row[(r * 2) % topEnds] = 0;
                 matrix.push(row);
             }
             return matrix;
         };
 
-        // A conventional woven interlacement needs at least two independently controlled shafts.
-        // Two-shaft and higher structures are listed below; no misleading one-shaft weave is fabricated.
         add("adv_02_plain", "02 Shaft | Balanced Plain Weave", 2, "(1-2)", [[1,0],[0,1]], "Foundation");
         add("adv_02_basket", "02 Shaft | Extended Basket Rib", 2, "(1-4)", [[1,1],[1,1],[0,0],[0,0]], "Texture");
-
         add("adv_03_twill", "03 Shaft | 2/1 Steep Twill", 3, "(1-3)", twill(3,2), "Twill");
         add("adv_03_reverse", "03 Shaft | Reversed 1/2 Twill", 3, "(1-3)", twill(3,1), "Twill");
-
         add("adv_04_twill", "04 Shaft | 2/2 Broken Twill", 4, "(1-4)", brokenTwill(4,2), "Twill");
         add("adv_04_diamond", "04 Shaft | Diamond Twill", 4, "(1-8)", [
             [1,1,0,0],[1,0,0,1],[0,0,1,1],[0,1,1,0],
             [0,0,1,1],[0,1,1,0],[1,1,0,0],[1,0,0,1]
         ], "Decorative");
-
         add("adv_05_twill", "05 Shaft | 3/2 Steep Twill", 5, "(1-5)", twill(5,3), "Twill");
         add("adv_05_satin", "05 Shaft | Regular 5-End Satin (M2)", 5, "(1-5)", satin(5,2), "Satin");
-
         add("adv_06_twill", "06 Shaft | 3/3 Broken Twill", 6, "(1-6)", brokenTwill(6,3), "Twill");
         add("adv_06_satin", "06 Shaft | 5-End Float Satin (M5)", 6, "(1-6)", satin(6,5), "Satin");
-
         add("adv_07_twill", "07 Shaft | 5/2 Steep Twill", 7, "(1-7)", twill(7,5), "Twill");
         add("adv_07_satin", "07 Shaft | Regular 7-End Satin (M3)", 7, "(1-7)", satin(7,3), "Satin");
-
         add("adv_08_twill", "08 Shaft | 5/3 Steep Twill", 8, "(1-8)", twill(8,5), "Twill");
         add("adv_08_satin", "08 Shaft | Regular 8-End Satin (M3)", 8, "(1-8)", satin(8,3), "Satin");
         add("adv_08_honeycomb", "08 Shaft | Honeycomb Texture", 8, "(1-8)", [
             [1,0,0,0,0,0,0,1],[1,1,0,0,0,0,1,1],[1,1,1,0,0,1,1,1],[1,1,1,1,1,1,1,1],
             [1,1,1,0,0,1,1,1],[1,1,0,0,0,0,1,1],[1,0,0,0,0,0,0,1],[0,1,1,1,1,1,1,0]
         ], "Texture");
-
         add("adv_09_twill", "09 Shaft | 5/4 Diamond Twill", 9, "(1-9)", twill(9,5), "Twill");
         add("adv_09_satin", "09 Shaft | Regular 9-End Satin (M2)", 9, "(1-9)", satin(9,2), "Satin");
-
         add("adv_10_twill", "10 Shaft | 6/4 Steep Twill", 10, "(1-10)", twill(10,6), "Twill");
         add("adv_10_satin", "10 Shaft | Regular 10-End Satin (M3)", 10, "(1-10)", satin(10,3), "Satin");
         add("adv_10_crepe", "10 Shaft | Broken Crepe Texture", 10, "(1-10)", brokenTwill(10,4), "Texture");
-
         add("adv_11_twill", "11 Shaft | 6/5 Twill", 11, "(1-11)", twill(11,6), "Twill");
         add("adv_11_satin", "11 Shaft | Regular 11-End Satin (M3)", 11, "(1-11)", satin(11,3), "Satin");
-
         add("adv_12_twill", "12 Shaft | 8/4 Steep Twill", 12, "(1-12)", twill(12,8), "Twill");
         add("adv_12_satin", "12 Shaft | Regular 12-End Satin (M5)", 12, "(1-12)", satin(12,5), "Satin");
         add("adv_12_honeycomb", "12 Shaft | Extended Honeycomb", 12, "(1-12)", [
@@ -531,14 +514,11 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             [1,1,1,0,0,0,0,0,0,1,1,1],[1,1,0,0,0,0,0,0,0,0,1,1],
             [1,0,0,0,0,0,0,0,0,0,0,1],[0,1,1,1,1,1,1,1,1,1,1,0]
         ], "Texture");
-
         add("adv_13_twill", "13 Shaft | 7/6 Pointed Twill", 13, "(1-13)", brokenTwill(13,7), "Twill");
         add("adv_13_satin", "13 Shaft | Regular 13-End Satin (M5)", 13, "(1-13)", satin(13,5), "Satin");
-
         add("adv_14_twill", "14 Shaft | 9/5 Steep Twill", 14, "(1-14)", twill(14,9), "Twill");
         add("adv_14_satin", "14 Shaft | Regular 14-End Satin (M5)", 14, "(1-14)", satin(14,5), "Satin");
         add("adv_14_broken", "14 Shaft | Advanced Broken Twill", 14, "(1-14)", brokenTwill(14,7), "Texture");
-
         add("dbl_08_11", "DOUBLE CLOTH | 08 Shaft | 1:1 Interchange Stitch", 8, "(1-8)", doubleCloth(8,4), "Double Cloth");
         add("dbl_10_pocket", "DOUBLE CLOTH | 10 Shaft | Pocket / Tubular", 10, "(1-10)", doubleCloth(10,5), "Double Cloth");
         add("dbl_12_21", "DOUBLE CLOTH | 12 Shaft | 2:1 Pick Ratio", 12, "(1-12)", doubleCloth(12,8), "Double Cloth");
@@ -703,22 +683,30 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         }
     }
 
-    function resetData() {
+    async function resetData() {
         if(confirm("Are you sure you want to delete/reset the pattern & graph?")) {
             saveHistory();
             document.getElementById("dentingPatternInput").value = "2";
             document.getElementById("drawingPatternInput").value = "1,2,3,4";
             document.getElementById("pickPatternInput").value = "(1-2)";
-            document.getElementById("weaveType").value = "defulat";
             weavePatterns.custom = [[1,0], [0,1]];
+            populateWeaveTypeDropdown("custom");
+            document.getElementById("weaveType").value = "custom";
             onWeaveChange();
             updateAll();
+            safeLocalStorageSet("saved_denting_pattern", "2");
+            safeLocalStorageSet("saved_drawing_pattern", "1,2,3,4");
+            safeLocalStorageSet("saved_pick_pattern", "(1-2)");
+            const d = resolveSelectedDesign();
+            if (d) {
+                await updateDesignStorage(d);
+            }
         }
     }
 
     function populateWeaveTypeDropdown(selectVal) {
         let sel = document.getElementById("weaveType");
-        let currentVal = selectVal || sel.value || "defulat";
+        let currentVal = selectVal || sel.value || "custom";
         let html = '';
 
         if (typeof preDefinedDesigns !== 'undefined' && Object.keys(preDefinedDesigns).length > 0) {
@@ -726,19 +714,18 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
                 html += `<option value="${key}">${preDefinedDesigns[key].name}</option>`;
             }
         } else {
-            html += `<option value="defulat">Default Plain</option>`;
-            html += `<option value="w_44plain14">4/4 Plain</option>`;
-            html += `<option value="twill89">2/2 Twill</option>`;
-            html += `<option value="twill42">2/1 Twill</option>`;
+            html += `<option value="custom">🛠️ Custom Graph Grid</option>`;
         }
 
-        html += `<option value="custom">🛠️ Custom Graph Grid</option>`;
+        if (!html.includes('value="custom"')) {
+            html += `<option value="custom">🛠️ Custom Graph Grid</option>`;
+        }
 
         sel.innerHTML = html;
         if(sel.querySelector(`option[value="${currentVal}"]`)) {
             sel.value = currentVal;
         } else {
-            sel.value = sel.options[0]?.value || "custom";
+            sel.value = "custom";
         }
     }
 
@@ -785,35 +772,159 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         }
     }
 
-    function loadDesignList() {
-        let local = safeJSONParse("design_masters_data", []);
-        let cache = safeJSONParse("weave_designs_cache", []);
-        let localEdits = safeJSONParse("local_edits_cache", {});
-        let warpEntry = safeJSONParse("warp_entry_data", []);
-        let dentDrawData = safeJSONParse("denting_drawing_data", []);
-        if (!Array.isArray(local)) local = [];
-        if (!Array.isArray(cache)) cache = [];
-        if (!localEdits || typeof localEdits !== "object") localEdits = {};
-        if (!Array.isArray(warpEntry)) warpEntry = [];
-        if (!Array.isArray(dentDrawData)) dentDrawData = [];
+    function buildAuthoritativeEntryRecord(cleanTarget, baseRecord = {}) {
+        const specs = safeJSONParse("design_specs", {});
+        const specKey = Object.keys(specs || {}).find(k => cleanDesignName(k) === cleanTarget);
+        const sp = (specKey && specs[specKey] && typeof specs[specKey] === "object") ? specs[specKey] : {};
 
-        let map = new Map();
-        [...cache, ...local, ...warpEntry, ...dentDrawData].forEach(d => {
-            if(!d) return;
-            let n = cleanDesignName(designName(d));
-            if(n) {
-                let existing = map.get(n) || {};
-                let bestEdit = findLatestEdit(localEdits, n);
-                let editObj = bestEdit ? bestEdit.obj : {};
-                map.set(n, { ...existing, ...d, ...editObj });
+        const orders = safeJSONParse("party_orders_data", []);
+        const matchedOrder = Array.isArray(orders)
+            ? (orders.find(o => o && cleanDesignName(o.designNumber || o.designNo || o.designName) === cleanTarget) || {})
+            : {};
+
+        const masters = safeJSONParse("design_masters_data", []);
+        const foundMaster = Array.isArray(masters)
+            ? (masters.find(m => m && cleanDesignName(designName(m)) === cleanTarget) || {})
+            : {};
+
+        const rawWarp = safeJSONParse("warp_entry_data", []);
+        const warpList = Array.isArray(rawWarp) ? rawWarp : (rawWarp && typeof rawWarp === "object" ? Object.values(rawWarp) : []);
+        const warpMatch = warpList.find(w => w && typeof w === "object" && cleanDesignName(designName(w)) === cleanTarget) || null;
+
+        const rawWeft = safeJSONParse("weft_entry_data", []);
+        const weftList = Array.isArray(rawWeft) ? rawWeft : (rawWeft && typeof rawWeft === "object" ? Object.values(rawWeft) : []);
+        const weftMatch = weftList.find(w => w && typeof w === "object" && cleanDesignName(designName(w)) === cleanTarget) || null;
+
+        const dentDrawData = safeJSONParse("denting_drawing_data", []);
+        const dentDrawMatch = Array.isArray(dentDrawData)
+            ? (dentDrawData.find(d => d && cleanDesignName(designName(d)) === cleanTarget) || null)
+            : null;
+
+        const localEdits = getLocalEditsCache();
+        const bestEdit = findLatestEdit(localEdits, cleanTarget);
+        const foundEdits = bestEdit ? bestEdit.obj : null;
+
+        // Pick whichever denting/graph save is newer between denting_drawing_data and local_edits_cache
+        let latestDentState = {};
+        if (dentDrawMatch && foundEdits) {
+            latestDentState = editStamp(foundEdits) >= editStamp(dentDrawMatch)
+                ? { ...dentDrawMatch, ...foundEdits }
+                : { ...foundEdits, ...dentDrawMatch };
+        } else {
+            latestDentState = { ...(dentDrawMatch || {}), ...(foundEdits || {}) };
+        }
+
+        // Authoritative Warp Entry & Weft Entry data always override stale lines/specs
+        const authoritativeWarpLines = (warpMatch && Array.isArray(warpMatch.warpLines) && warpMatch.warpLines.length > 0)
+            ? JSON.parse(JSON.stringify(warpMatch.warpLines))
+            : (Array.isArray(foundMaster.warpLines) && foundMaster.warpLines.length > 0
+                ? JSON.parse(JSON.stringify(foundMaster.warpLines))
+                : (Array.isArray(baseRecord.warpLines) ? JSON.parse(JSON.stringify(baseRecord.warpLines)) : []));
+
+        const authoritativeWarpRanges = (warpMatch && Array.isArray(warpMatch.warpRanges))
+            ? JSON.parse(JSON.stringify(warpMatch.warpRanges))
+            : (Array.isArray(foundMaster.warpRanges)
+                ? JSON.parse(JSON.stringify(foundMaster.warpRanges))
+                : (Array.isArray(baseRecord.warpRanges) ? JSON.parse(JSON.stringify(baseRecord.warpRanges)) : []));
+
+        const authoritativeWeftLines = (weftMatch && Array.isArray(weftMatch.weftLines) && weftMatch.weftLines.length > 0)
+            ? JSON.parse(JSON.stringify(weftMatch.weftLines))
+            : (Array.isArray(foundMaster.weftLines) && foundMaster.weftLines.length > 0
+                ? JSON.parse(JSON.stringify(foundMaster.weftLines))
+                : (Array.isArray(baseRecord.weftLines) ? JSON.parse(JSON.stringify(baseRecord.weftLines)) : []));
+
+        const authoritativeWeftRanges = (weftMatch && Array.isArray(weftMatch.weftRanges))
+            ? JSON.parse(JSON.stringify(weftMatch.weftRanges))
+            : (Array.isArray(foundMaster.weftRanges)
+                ? JSON.parse(JSON.stringify(foundMaster.weftRanges))
+                : (Array.isArray(baseRecord.weftRanges) ? JSON.parse(JSON.stringify(baseRecord.weftRanges)) : []));
+
+        const resolvedConstruction =
+            (warpMatch && (warpMatch.fabricType || warpMatch.weaveType || warpMatch.construction || warpMatch.type)) ||
+            (weftMatch && (weftMatch.weaveType || weftMatch.fabricType)) ||
+            (foundMaster && (foundMaster.fabricType || foundMaster.weaveType || foundMaster.construction)) ||
+            (matchedOrder && matchedOrder.weaveType) ||
+            sp.weaveType || sp.weave ||
+            (baseRecord.type !== "custom" ? baseRecord.type : "") || "Plain";
+
+        const merged = {
+            ...baseRecord,
+            ...sp,
+            ...matchedOrder,
+            ...foundMaster,
+            ...(weftMatch || {}),
+            ...(warpMatch || {}),
+            designNo: (warpMatch && designName(warpMatch)) || (weftMatch && designName(weftMatch)) || designName(foundMaster) || designName(baseRecord) || specKey || cleanTarget,
+            name: (warpMatch && designName(warpMatch)) || (weftMatch && designName(weftMatch)) || designName(foundMaster) || designName(baseRecord) || specKey || cleanTarget,
+            warpLines: authoritativeWarpLines,
+            warpRanges: authoritativeWarpRanges,
+            weftLines: authoritativeWeftLines,
+            weftRanges: authoritativeWeftRanges,
+            fabricType: resolvedConstruction,
+            weaveType: resolvedConstruction,
+            construction: resolvedConstruction,
+            isDoubleCloth: String(resolvedConstruction).trim().toLowerCase() === "double cloth"
+        };
+
+        // Layer ONLY denting_editor's own saved settings on top (never letting stale lines overwrite warp/weft entries)
+        const dentKeys = [
+            "dentingPattern", "drawingPattern",
+            "dentingPatternFormula", "drawingPatternFormula",
+            "pickPattern", "customMatrix", "matrix", "weaveGraph",
+            "warpEndPlan", "warpLayerOrder", "timestamp", "_savedAt"
+        ];
+        dentKeys.forEach(k => {
+            if (latestDentState[k] !== undefined && latestDentState[k] !== null && latestDentState[k] !== "") {
+                merged[k] = JSON.parse(JSON.stringify(latestDentState[k]));
             }
         });
-        allCloudDesigns = Array.from(map.values());
+        if (latestDentState.type) {
+            merged.graphType = latestDentState.type;
+        }
+
+        return merged;
+    }
+
+    function loadDesignList() {
+        const local = safeJSONParse("design_masters_data", []);
+        const cache = safeJSONParse("weave_designs_cache", []);
+        const localEdits = safeJSONParse("local_edits_cache", {});
+        const warpEntry = safeJSONParse("warp_entry_data", []);
+        const weftEntry = safeJSONParse("weft_entry_data", []);
+        const dentDrawData = safeJSONParse("denting_drawing_data", []);
+        const preDesigns = safeJSONParse("pre_design_numbers", []);
+        const partyOrders = safeJSONParse("party_orders_data", []);
+        const designSpecs = safeJSONParse("design_specs", {});
+
+        const allNamesMap = new Map();
+        const registerDesignName = (rawName) => {
+            if (!rawName) return;
+            const trimmed = String(rawName).trim();
+            const clean = cleanDesignName(trimmed);
+            if (!clean || trimmed === "Unnamed" || trimmed.includes("Live Warp Entry Preview")) return;
+            if (!allNamesMap.has(clean)) allNamesMap.set(clean, trimmed);
+        };
+
+        (Array.isArray(preDesigns) ? preDesigns : []).forEach(registerDesignName);
+        Object.keys(designSpecs || {}).forEach(registerDesignName);
+        (Array.isArray(partyOrders) ? partyOrders : []).forEach(o => registerDesignName(o?.designNumber || o?.designNo || o?.designName));
+        (Array.isArray(local) ? local : []).forEach(d => registerDesignName(designName(d)));
+        (Array.isArray(cache) ? cache : []).forEach(d => registerDesignName(designName(d)));
+        (Array.isArray(warpEntry) ? warpEntry : []).forEach(d => registerDesignName(designName(d)));
+        (Array.isArray(weftEntry) ? weftEntry : []).forEach(d => registerDesignName(designName(d)));
+        (Array.isArray(dentDrawData) ? dentDrawData : []).forEach(d => registerDesignName(designName(d)));
+        Object.keys(localEdits || {}).forEach(k => registerDesignName(designName(localEdits[k]) || k));
+
+        allCloudDesigns = Array.from(allNamesMap.entries()).map(([cleanKey, displayName]) => {
+            return buildAuthoritativeEntryRecord(cleanKey, { designNo: displayName, name: displayName });
+        });
+
         allCombinedDesigns = allCloudDesigns.map(d => designName(d)).filter(Boolean).sort(
             (a,b)=> String(a).localeCompare(String(b), undefined, {numeric:true,sensitivity:'base'})
         );
 
         let sel = document.getElementById("designSelect");
+        const prevSelectedName = activeDesignObj ? designName(activeDesignObj) : "";
         if(sel) {
             let html = '<option value="">-- Load Saved Design --</option>';
             allCloudDesigns.forEach((d, i) => {
@@ -823,7 +934,7 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             sel.innerHTML = html;
         }
 
-        let last = TFDB.get("selected_design_number") || TFDB.get("weave_last_design_name");
+        let last = prevSelectedName || TFDB.get("selected_design_number") || TFDB.get("weave_last_design_name");
         if(last) {
             let cleanLast = cleanDesignName(last);
             let idx = allCloudDesigns.findIndex(d => cleanDesignName(designName(d)) === cleanLast);
@@ -869,7 +980,7 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
 
         let html = "";
         items.forEach(function(d){
-            let safeVal = String(d).replace(/'/g, "\\'");
+            let safeVal = String(d).replace(/'/g, "\'");
             html += `<div onclick="selectDesignItem('${safeVal}')" style="padding: 10px 14px; cursor: pointer; font-size: 11px; font-weight: 600; color: #1E2B23; background: #FFFFFF; border-bottom: 1px solid #F1F5F9;" onmouseover="this.style.background='#F8FAF8'" onmouseout="this.style.background='#FFFFFF'">${d}</div>`;
         });
 
@@ -896,80 +1007,55 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
     function loadSelectedDesign() {
         let sel = document.getElementById("designSelect").value;
         if (sel === "") return;
-        activeDesignObj = allCloudDesigns[sel];
-        
-        if(activeDesignObj) {
-            let dName = designName(activeDesignObj);
-            let cleanTargetName = cleanDesignName(dName);
+        const baseSelected = allCloudDesigns[sel];
+        if (!baseSelected) return;
 
-            let foundEdits = null;
-            try {
-                let editsCache = JSON.parse(TFDB.get("local_edits_cache") || "{}");
-                let bestEdit = findLatestEdit(editsCache, cleanTargetName);
-                if(bestEdit) foundEdits = bestEdit.obj;
-            } catch(e) {}
+        const dName = designName(baseSelected);
+        const cleanTargetName = cleanDesignName(dName);
+        TFDB.set("selected_design_number", dName);
 
-            let warpMatch = null;
-            try {
-                let parsedW = JSON.parse(TFDB.get("warp_entry_data") || "[]");
-                if(Array.isArray(parsedW)){
-                    warpMatch = parsedW.find(w => cleanDesignName(designName(w)) === cleanTargetName);
-                }
-            } catch(e) {}
+        // Always re-build fresh from warp_entry_data + weft_entry_data + denting_drawing_data
+        const sourceObj = buildAuthoritativeEntryRecord(cleanTargetName, baseSelected);
+        activeDesignObj = sourceObj;
+        activeWarpEntryData = sourceObj;
 
-            let dentDrawMatch = null;
-            try {
-                let parsedDD = JSON.parse(TFDB.get("denting_drawing_data") || "[]");
-                if(Array.isArray(parsedDD)){
-                    dentDrawMatch = parsedDD.find(w => cleanDesignName(designName(w)) === cleanTargetName);
-                }
-            } catch(e) {}
-
-            let sourceObj = { 
-                ...activeDesignObj, 
-                ...(warpMatch || {}),
-                ...(dentDrawMatch || {}),
-                ...(foundEdits || {}) 
-            };
-
-            let total = calculateWarpEnds(sourceObj);
-            if(total > 0) {
-                document.getElementById("totalWarpEnds").value = total;
-            }
-
-            let matrixToUse = sourceObj.customMatrix || sourceObj.matrix || sourceObj.weaveGraph;
-            if(matrixToUse && Array.isArray(matrixToUse) && matrixToUse.length > 0) {
-                weavePatterns.custom = JSON.parse(JSON.stringify(matrixToUse));
-                populateWeaveTypeDropdown("custom");
-                document.getElementById("weaveType").value = "custom";
-            } else {
-                let type = sourceObj.type ? String(sourceObj.type).trim().toLowerCase() : "custom";
-                populateWeaveTypeDropdown(type);
-                document.getElementById("weaveType").value = type;
-                if(typeof preDefinedDesigns !== 'undefined' && preDefinedDesigns[type]) {
-                    weavePatterns.custom = JSON.parse(JSON.stringify(preDefinedDesigns[type].matrix));
-                }
-            }
-
-            let mCols = (weavePatterns.custom && weavePatterns.custom[0]) ? weavePatterns.custom[0].length : 4;
-
-            let dentVal = sourceObj.dentingPatternFormula || sourceObj.dentingPattern || "2";
-            let drawVal = sourceObj.drawingPatternFormula || sourceObj.drawingPattern || "";
-            let pickVal = sourceObj.pickPattern || "";
-
-            if (!drawVal || (drawVal === "1,2,3,4" && mCols > 4)) {
-                let autoArr = [];
-                for(let f=1; f<=mCols; f++) autoArr.push(f);
-                drawVal = autoArr.join(",");
-            }
-
-            document.getElementById("dentingPatternInput").value = dentVal;
-            document.getElementById("drawingPatternInput").value = drawVal;
-            document.getElementById("pickPatternInput").value = pickVal || `(1-${weavePatterns.custom.length})`;
-
-            buildGridEditor();
-            updateAll();
+        const total = calculateWarpEnds(sourceObj);
+        if (total > 0) {
+            document.getElementById("totalWarpEnds").value = total;
         }
+
+        const matrixToUse = sourceObj.customMatrix || sourceObj.matrix || sourceObj.weaveGraph;
+        if (matrixToUse && Array.isArray(matrixToUse) && matrixToUse.length > 0) {
+            weavePatterns.custom = JSON.parse(JSON.stringify(matrixToUse));
+            populateWeaveTypeDropdown("custom");
+            document.getElementById("weaveType").value = "custom";
+        } else {
+            const type = sourceObj.graphType ? String(sourceObj.graphType).trim().toLowerCase() : "custom";
+            populateWeaveTypeDropdown(type);
+            document.getElementById("weaveType").value = type;
+            if (typeof preDefinedDesigns !== 'undefined' && preDefinedDesigns[type]) {
+                weavePatterns.custom = JSON.parse(JSON.stringify(preDefinedDesigns[type].matrix));
+            }
+        }
+
+        const mCols = (weavePatterns.custom && weavePatterns.custom[0]) ? weavePatterns.custom[0].length : 4;
+
+        const dentVal = sourceObj.dentingPatternFormula || sourceObj.dentingPattern || "2";
+        let drawVal = sourceObj.drawingPatternFormula || sourceObj.drawingPattern || "";
+        const pickVal = sourceObj.pickPattern || "";
+
+        if (!drawVal || (drawVal === "1,2,3,4" && mCols > 4)) {
+            const autoArr = [];
+            for (let f = 1; f <= mCols; f++) autoArr.push(f);
+            drawVal = autoArr.join(",");
+        }
+
+        document.getElementById("dentingPatternInput").value = dentVal;
+        document.getElementById("drawingPatternInput").value = drawVal;
+        document.getElementById("pickPatternInput").value = pickVal || `(1-${weavePatterns.custom.length})`;
+
+        buildGridEditor();
+        updateAll();
     }
 
     function syncPickFormulaWithRowCount() {
@@ -993,35 +1079,47 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         updateAll();
     }
 
-    function calculateWarpEnds(d) {
-        let total = 0;
-        let warpLines = d.warpLines || d.warp || [];
-        let wRanges = d.warpRanges || [];
-        if (warpLines.length === 0) {
-            for(let i=1; i<=30; i++) {
-                let ends = d[`warpEnds${i}`] || d[`warpEnd${i}`];
-                if(ends) warpLines.push({ends: ends});
-            }
-        }
-        let i = 0;
-        while(i < warpLines.length) {
-            let lineNum = i + 1;
-            let range = wRanges.find(r => parseInt(r.start) === lineNum);
-            if (range && range.end >= range.start && range.set > 1) {
-                let setSum = 0;
-                for(let j = range.start - 1; j < range.end && j < warpLines.length; j++) {
-                    let l = warpLines[j] || {};
-                    setSum += parseInt(l.ends || l.amount || l.end || l.qty || 0) || 0;
+    function expandWarpEntryRows(lineCount, ranges) {
+        const nodes = (Array.isArray(ranges) ? ranges : []).map(r => ({
+            start: parseInt(r.start, 10), end: parseInt(r.end, 10), set: Math.round(parseFloat(r.set))
+        })).filter(r => Number.isFinite(r.start) && Number.isFinite(r.end) && Number.isFinite(r.set) &&
+            r.start >= 1 && r.end >= r.start && r.end <= lineCount && r.set > 1);
+        const build = (lo, hi, used) => {
+            const out = [];
+            let i = lo;
+            while(i <= hi) {
+                let candidate = null;
+                nodes.forEach(n => {
+                    if(!used.has(n) && n.start === i && n.end <= hi && (!candidate || n.end > candidate.end)) candidate = n;
+                });
+                if(candidate) {
+                    const nextUsed = new Set(used); nextUsed.add(candidate);
+                    const inner = build(candidate.start, candidate.end, nextUsed);
+                    for(let rep = 0; rep < candidate.set; rep++) out.push(...inner);
+                    i = candidate.end + 1;
+                } else {
+                    out.push(i); i++;
                 }
-                total += (setSum * range.set);
-                i = range.end;
-            } else {
-                let l = warpLines[i] || {};
-                total += parseInt(l.ends || l.amount || l.end || l.qty || 0) || 0;
-                i++;
+            }
+            return out;
+        };
+        return build(1, lineCount, new Set());
+    }
+
+    function calculateWarpEnds(d) {
+        let warpLines = Array.isArray(d.warpLines) ? d.warpLines : (Array.isArray(d.warp) ? d.warp : []);
+        if(!warpLines.length) {
+            warpLines = [];
+            for(let i = 1; i <= 30; i++) {
+                const ends = d[`warpEnds${i}`] ?? d[`warpEnd${i}`];
+                if(ends !== undefined && ends !== null && ends !== '') warpLines.push({ ends });
             }
         }
-        return total;
+        const expandedRows = expandWarpEntryRows(warpLines.length, d.warpRanges || []);
+        return expandedRows.reduce((sum, rowNo) => {
+            const line = warpLines[rowNo - 1] || {};
+            return sum + (parseInt(line.ends ?? line.amount ?? line.qty ?? line.end ?? 0) || 0);
+        }, 0);
     }
 
     function editStamp(o) {
@@ -1053,30 +1151,59 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         }
     }
 
-    // Canonical Double-Cloth warp order: Top 1 -> Bottom 1 -> Top 2 -> Bottom 2.
-    // Denting and drawing formulas remain independently editable and are mapped per warp end.
+    function getDoubleClothWarpLayerSequence(totalEnds) {
+        const source = activeWarpEntryData || activeDesignObj || {};
+        const lines = Array.isArray(source.warpLines) ? source.warpLines : (Array.isArray(source.warp) ? source.warp : []);
+        const ranges = Array.isArray(source.warpRanges) ? source.warpRanges : [];
+        const top = [], bottom = [];
+        const normalize = value => {
+            const v = String(value ?? "").trim().toLowerCase();
+            if(v.includes("top") || v.includes("upper") || v === "beam 1") return "top";
+            if(v.includes("ground") || v.includes("bottom") || v.includes("lower") || v === "beam 2") return "bottom";
+            return "";
+        };
+        const expandedRows = expandWarpEntryRows(lines.length, ranges);
+        expandedRows.forEach(rowNo => {
+            const line = lines[rowNo - 1] || {};
+            const count = Math.max(0, parseInt(line.ends ?? line.amount ?? line.qty ?? 0) || 0);
+            const layer = normalize(line.beam ?? line.beamType ?? line.warpBeam);
+            if(!layer || !count) return;
+            const target = layer === "top" ? top : bottom;
+            for(let n = 0; n < count && top.length + bottom.length < totalEnds; n++) target.push(layer);
+        });
+        if(!top.length || !bottom.length) return Array.from({length: totalEnds}, (_, idx) => idx % 2 === 0 ? "top" : "bottom");
+        const sequence = [];
+        let t = 0, b = 0;
+        while(sequence.length < totalEnds && (t < top.length || b < bottom.length)) {
+            if(t < top.length && sequence.length < totalEnds) sequence.push(top[t++]);
+            if(b < bottom.length && sequence.length < totalEnds) sequence.push(bottom[b++]);
+        }
+        while(sequence.length < totalEnds) sequence.push(sequence.length % 2 === 0 ? "top" : "bottom");
+        return sequence;
+    }
+
     function buildWarpEndPlan(totalEnds, dentArr, drawArr) {
         const plan = [];
         const dentPattern = (Array.isArray(dentArr) && dentArr.length) ? dentArr : [4];
         const drawingPattern = (Array.isArray(drawArr) && drawArr.length) ? drawArr : [1,2,3,4];
+        const layerSequence = getDoubleClothWarpLayerSequence(totalEnds);
         let endNo = 0, dentNo = 0, guard = 0;
-        while (endNo < totalEnds && guard < 50000) {
+        while(endNo < totalEnds && guard < 50000) {
             const capacity = Math.max(0, Number(dentPattern[dentNo % dentPattern.length]) || 0);
             dentNo++;
-            if (capacity === 0) {
+            if(capacity === 0) {
                 plan.push({ dentNo, endInDent: 0, empty: true });
                 guard++;
                 continue;
             }
-            for (let slot = 1; slot <= capacity && endNo < totalEnds; slot++) {
-                const layerIndex = endNo % 4;
-                const layer = (layerIndex === 0 || layerIndex === 2) ? 'top' : 'bottom';
+            for(let slot = 1; slot <= capacity && endNo < totalEnds; slot++) {
+                const layer = layerSequence[endNo] || (endNo % 2 === 0 ? "top" : "bottom");
                 plan.push({
                     warpEnd: endNo + 1,
                     dentNo,
                     endInDent: slot,
                     layer,
-                    layerPosition: layerIndex < 2 ? 1 : 2,
+                    layerPosition: Math.floor(endNo / 2) + 1,
                     frameNo: Math.max(1, Number(drawingPattern[endNo % drawingPattern.length]) || 1)
                 });
                 endNo++;
@@ -1096,6 +1223,7 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const dentArr = expandPattern(dentStr);
         const drawArr = expandPattern(drawStr);
         const warpEndPlan = buildWarpEndPlan(totalWarp, dentArr, drawArr);
+        const nowStamp = Date.now();
 
         return {
             ...d,
@@ -1109,8 +1237,8 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             totalWarpEnds: totalWarp,
             warpEndPlan,
             warpLayerOrder: "top1,bottom1,top2,bottom2",
-            timestamp: new Date().toISOString(),
-            _savedAt: Date.now()
+            timestamp: new Date(nowStamp).toISOString(),
+            _savedAt: nowStamp
         };
     }
 
@@ -1119,48 +1247,62 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const name = String(d.designNo || d.name || designName(d) || "").trim();
         if (!name) return false;
 
-        let cleanName = cleanDesignName(name);
+        const cleanName = cleanDesignName(name);
         let cloudSuccess = false;
-        let fullData = getCompleteDesignState(d);
+        const fullState = getCompleteDesignState(d);
+
+        // Independent Denting & Graph record (keeps only denting/drawing/graph fields so warp_entry & weft_entry stay pure)
+        const dentingOnlyRecord = {
+            designNo: name,
+            name: name,
+            dentingPattern: fullState.dentingPattern,
+            drawingPattern: fullState.drawingPattern,
+            dentingPatternFormula: fullState.dentingPatternFormula,
+            drawingPatternFormula: fullState.drawingPatternFormula,
+            pickPattern: fullState.pickPattern,
+            type: fullState.type,
+            customMatrix: fullState.customMatrix,
+            totalWarpEnds: fullState.totalWarpEnds,
+            warpEndPlan: fullState.warpEndPlan,
+            warpLayerOrder: fullState.warpLayerOrder,
+            timestamp: fullState.timestamp,
+            _savedAt: fullState._savedAt
+        };
 
         try {
-            let edits = getLocalEditsCache();
-            const prevBest = findLatestEdit(edits, cleanName);
+            // 1. Save to denting_editor's independent local_edits_cache
+            const edits = getLocalEditsCache();
             Object.keys(edits).forEach(k => {
                 const v = edits[k];
-                if (cleanDesignName(k) === cleanName || (v && cleanDesignName(designName(v)) === cleanName)) delete edits[k];
+                if (cleanDesignName(k) === cleanName || (v && cleanDesignName(designName(v)) === cleanName)) {
+                    delete edits[k];
+                }
             });
-            edits[cleanName] = { ...(prevBest ? prevBest.obj : {}), ...fullData };
+            edits[cleanName] = dentingOnlyRecord;
             safeLocalStorageSet("local_edits_cache", JSON.stringify(edits));
-            safeLocalStorageSet("last_edit_timestamp", Date.now().toString());
+            safeLocalStorageSet("last_edit_timestamp", String(dentingOnlyRecord._savedAt));
 
-            let local = JSON.parse(TFDB.get("design_masters_data") || "[]");
-            if (!Array.isArray(local)) local = [];
+            // 2. Save to denting_editor's independent denting_drawing_data array
+            let ddList = safeJSONParse("denting_drawing_data", []);
+            if (!Array.isArray(ddList)) ddList = [];
+            ddList = ddList.filter(x => x && cleanDesignName(designName(x)) !== cleanName);
+            ddList.push(dentingOnlyRecord);
+            safeLocalStorageSet("denting_drawing_data", JSON.stringify(ddList));
 
-            let mergedMaster = {};
-            local.forEach(x => { if (x && cleanDesignName(designName(x)) === cleanName) mergedMaster = { ...mergedMaster, ...x }; });
-            local = local.filter(x => !(x && cleanDesignName(designName(x)) === cleanName));
-            local.push({ ...mergedMaster, ...fullData });
-            safeLocalStorageSet("design_masters_data", JSON.stringify(local));
+            // Keep activeDesignObj updated in memory with fresh warp/weft + new denting/graph
+            activeDesignObj = {
+                ...(activeDesignObj || d),
+                ...dentingOnlyRecord
+            };
 
-            ["weave_designs", "weave_designs_cache", "denting_drawing_data"].forEach(key => {
-                try {
-                    let list = JSON.parse(TFDB.get(key) || "[]");
-                    if (Array.isArray(list)) {
-                        let filtered = list.filter(x => cleanDesignName(designName(x)) !== cleanName);
-                        filtered.push(fullData);
-                        safeLocalStorageSet(key, JSON.stringify(filtered));
-                    }
-                } catch(e) {}
-            });
-
+            // 3. Sync ONLY denting_editor's own keys to Supabase (never overwriting warp_entry, weft_entry, or weave_3d)
             if (typeof window.supabaseSave === "function") {
-                await window.supabaseSave("design_" + cleanName, fullData);
-                await window.supabaseSave("design_masters_data", local);
+                await window.supabaseSave("denting_drawing_data", ddList);
+                await window.supabaseSave("denting_edit_" + cleanName, dentingOnlyRecord);
                 cloudSuccess = (window.supabaseConnected === true || navigator.onLine === true);
             }
         } catch (localErr) {
-            console.error(localErr);
+            console.error("Denting independent save error:", localErr);
             return false;
         }
 
@@ -1384,7 +1526,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         btn.textContent = wrap.classList.contains("minimized") ? "+" : "−";
     }
 
-    // Live Weave: movable floating preview + independent two-finger pinch zoom.
     function setupFabricPreviewBoxPinchAndPan() {
         const wrap = document.getElementById("fabricPreviewWrap");
         const handle = document.getElementById("fpDragHandle");
@@ -1395,7 +1536,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
         const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-        // Drag the preview by its title bar (one finger / mouse).
         const dragPointers = new Map();
         let dragOrigin = null;
         handle.addEventListener("pointerdown", (e) => {
@@ -1432,7 +1572,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         };
         ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => handle.addEventListener(type, endDrag));
 
-        // Pinch only inside the preview canvas; it resizes the floating box.
         if (canvasBox) {
             const pinchPointers = new Map();
             let startDistance = 0;
@@ -1467,9 +1606,57 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         }
     }
 
+    function expandEditorPickSeq(mRows, str) {
+        if (!str) return Array.from({ length: mRows }, (_, i) => i);
+        const s = String(str).toLowerCase().replace(/\s+/g, '').replace(/[x×X*]/g, '*');
+        const parts = s.split(',').filter(Boolean);
+        const repeatSeq = [];
+        const pickCountSeq = [];
+        let hasValidToken = false;
+
+        for (const p of parts) {
+            const rangeMatch = /^(?:\()?(\d+)-(\d+)(?:\))?(?:\*(\d+))?$/.exec(p);
+            if (rangeMatch) {
+                hasValidToken = true;
+                const a = Math.max(1, Math.min(mRows, parseInt(rangeMatch[1], 10)));
+                const b = Math.max(1, Math.min(mRows, parseInt(rangeMatch[2], 10)));
+                const lo = Math.min(a, b);
+                const hi = Math.max(a, b);
+                const span = hi - lo + 1;
+                const rep = Math.max(1, parseInt(rangeMatch[3] || "1", 10));
+                for (let k = 0; k < rep; k++) {
+                    for (let rowNum = lo; rowNum <= hi; rowNum++) repeatSeq.push(rowNum - 1);
+                }
+                for (let k = 0; k < rep; k++) {
+                    pickCountSeq.push((lo - 1) + (k % span));
+                }
+                continue;
+            }
+            const singleMatch = /^(\d+)(?:\*(\d+))?$/.exec(p);
+            if (singleMatch) {
+                hasValidToken = true;
+                const rowNum = Math.max(1, Math.min(mRows, parseInt(singleMatch[1], 10)));
+                const rep = Math.max(1, parseInt(singleMatch[2] || "1", 10));
+                for (let k = 0; k < rep; k++) {
+                    repeatSeq.push(rowNum - 1);
+                    pickCountSeq.push(rowNum - 1);
+                }
+            }
+        }
+        if (!hasValidToken || !repeatSeq.length) return Array.from({ length: mRows }, (_, i) => i);
+        if (parts.length > 1 && repeatSeq.length > 200 && pickCountSeq.length <= 200) {
+            return pickCountSeq;
+        }
+        return repeatSeq;
+    }
+
     function drawFabricPreview() {
         const canvas = document.getElementById("fabricPreviewCanvas");
         if(!canvas) return;
+        if (canvas.width < 320 || canvas.height < 320) {
+            canvas.width = 320;
+            canvas.height = 320;
+        }
         const ctx = canvas.getContext("2d");
         const W = canvas.width, H = canvas.height;
         ctx.clearRect(0, 0, W, H);
@@ -1485,27 +1672,37 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const dentArr = expandPattern(document.getElementById("dentingPatternInput")?.value || "4");
         const drawArr = expandPattern(document.getElementById("drawingPatternInput")?.value || "1,2,3,4");
         const endPlan = buildWarpEndPlan(totalEnds, dentArr, drawArr);
-        // Keep the complete end order in the preview; each end selects its assigned frame column.
-        const warpSeq = endPlan.filter(x => !x.empty).map(x => Math.max(0, x.frameNo - 1) % mCols);
-        if (!warpSeq.length) for(let f = 0; f < mCols; f++) warpSeq.push(f);
-        
-        let pickSeq = [];
-        for(let r = 0; r < mRows; r++) pickSeq.push(r);
+        const fullWarpSeq = endPlan.filter(x => !x.empty).map(x => Math.max(0, x.frameNo - 1) % mCols);
+        if (!fullWarpSeq.length) for(let f = 0; f < mCols; f++) fullWarpSeq.push(f);
 
-        const rows = pickSeq.length;   
-        const cols = warpSeq.length; 
+        const pickFormula = document.getElementById("pickPatternInput")?.value || "";
+        const fullPickSeq = expandEditorPickSeq(mRows, pickFormula);
+
+        const maxVisibleThreads = Math.max(16, Math.floor(W / 4));
+        const stepX = fullWarpSeq.length > maxVisibleThreads ? (fullWarpSeq.length / maxVisibleThreads) : 1;
+        const stepY = fullPickSeq.length > maxVisibleThreads ? (fullPickSeq.length / maxVisibleThreads) : 1;
+
+        const warpSeq = stepX > 1
+            ? Array.from({ length: maxVisibleThreads }, (_, i) => fullWarpSeq[Math.min(fullWarpSeq.length - 1, Math.floor(i * stepX))])
+            : fullWarpSeq;
+        const pickSeq = stepY > 1
+            ? Array.from({ length: maxVisibleThreads }, (_, i) => fullPickSeq[Math.min(fullPickSeq.length - 1, Math.floor(i * stepY))])
+            : fullPickSeq;
+
+        const rows = pickSeq.length;
+        const cols = warpSeq.length;
 
         const targetCount = 16;
         const repX = Math.max(1, Math.round(targetCount / cols));
         const repY = Math.max(1, Math.round(targetCount / rows));
-        
+
         const totalCols = cols * repX;
         const totalRows = rows * repY;
-        
-        const cell = Math.floor(Math.min(W / totalCols, H / totalRows));
+
+        const cell = Math.max(2, Math.floor(Math.min(W / totalCols, H / totalRows)));
         const totalW = cell * totalCols;
         const totalH = cell * totalRows;
-        
+
         const offX = Math.floor((W - totalW) / 2);
         const offY = Math.floor((H - totalH) / 2);
 
@@ -1513,36 +1710,41 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         ctx.fillRect(offX, offY, totalW, totalH);
 
         for(let ry = 0; ry < totalRows; ry++) {
-            const matrixRowIdx = pickSeq[ry % rows];
+            const visualPickIdx = pickSeq[(totalRows - 1 - ry) % rows];
+            const matrixRowIdx = mRows - 1 - (((visualPickIdx % mRows) + mRows) % mRows);
             const pickRow = m[matrixRowIdx];
-            if(!pickRow) continue; 
-            
+            if(!pickRow) continue;
+
             for(let rx = 0; rx < totalCols; rx++) {
                 const frameIdx = warpSeq[rx % cols];
-                const val = pickRow[frameIdx % mCols]; 
-                
+                const val = pickRow[frameIdx % mCols];
+
                 const x = offX + rx * cell;
                 const y = offY + ry * cell;
-                
-                if(val === 1) {
-                    ctx.fillStyle = "#10b981"; 
-                    ctx.fillRect(x + 1, y, cell - 2, cell);
 
-                    ctx.fillStyle = "#34d399";
-                    ctx.fillRect(x + 2, y, Math.max(1, cell - 5), cell);
+                if(val === 1) {
+                    ctx.fillStyle = "#10b981";
+                    ctx.fillRect(x + 1, y, Math.max(1, cell - 2), cell);
+
+                    if (cell >= 5) {
+                        ctx.fillStyle = "#34d399";
+                        ctx.fillRect(x + 2, y, Math.max(1, cell - 5), cell);
+                    }
 
                     ctx.fillStyle = "rgba(0,0,0,0.45)";
                     ctx.fillRect(x + cell - 1, y, 1, cell);
                     ctx.fillRect(x, y, 1, cell);
                 } else {
-                    ctx.fillStyle = "#fef08a"; 
-                    ctx.fillRect(x, y + 1, cell, cell - 2);
+                    ctx.fillStyle = "#fef08a";
+                    ctx.fillRect(x, y + 1, cell, Math.max(1, cell - 2));
 
-                    ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(x, y + 2, cell, Math.max(1, cell - 5));
+                    if (cell >= 5) {
+                        ctx.fillStyle = "#ffffff";
+                        ctx.fillRect(x, y + 2, cell, Math.max(1, cell - 5));
+                    }
 
                     ctx.fillStyle = "rgba(0,0,0,0.45)";
-                    ctx.fillRect(x + cell - 1, y, 1, cell); 
+                    ctx.fillRect(x + cell - 1, y, 1, cell);
                     ctx.fillRect(x, y, 1, cell);
                 }
             }
@@ -1573,8 +1775,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         el.addEventListener("pointerdown", (e) => {
             if (e.pointerType === "mouse" && e.button !== 0) return;
 
-            // Capture on the grid viewport so movement continues even if the
-            // finger moves outside the original cell/viewport.
             try { el.setPointerCapture(e.pointerId); } catch (_) {}
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1883,13 +2083,18 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
           </div>`;
     }
 
-    window.addEventListener("focus", async () => {
-        if (window.StorageDB && typeof window.StorageDB.reload === "function") await window.StorageDB.reload();
-        let lastEdit = TFDB.get("last_edit_timestamp");
-        if (window._lastEditStamp !== lastEdit) {
-            window._lastEditStamp = lastEdit;
-        }
+    async function syncDentingFromEntryStores() {
+        try {
+            if (window.StorageDB && typeof window.StorageDB.reload === "function") await window.StorageDB.reload();
+            loadDesignList();
+        } catch (e) { console.warn("Denting sync reload skipped:", e); }
+    }
+
+    window.addEventListener("focus", syncDentingFromEntryStores);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") syncDentingFromEntryStores();
     });
+    window.addEventListener("erp-cloud-synced", syncDentingFromEntryStores);
 
     window.onload = async () => {
         if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
@@ -1903,7 +2108,6 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             onWeaveChange();
         }
         updateAll();
-        // Do not force the Denting pane after initialization; preserve the user's selected tab.
         setupGridZoomPan();
         setupFabricPreviewBoxPinchAndPan();
 
