@@ -313,6 +313,31 @@ input, select {
     gap: 6px;
 }
 
+.scroll-box > div.weft-entry-row {
+    grid-template-columns: 28px 36px minmax(0, 1fr) 50px minmax(92px, 0.85fr);
+}
+.weft-layer-select {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    padding: 3px 4px;
+    border: 1px solid #1688d8;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #1f2937;
+    font-size: 0.62rem;
+    font-weight: 800;
+    text-align: center;
+}
+@media (max-width: 520px) {
+    .scroll-box > div.weft-entry-row {
+        grid-template-columns: 25px 32px minmax(0, 1fr) 44px minmax(78px, 0.85fr);
+        gap: 4px;
+        padding: 4px;
+    }
+    .weft-layer-select { font-size: 0.56rem; }
+}
+
 .scroll-box label {
     font-size: 0.65rem !important;
     margin: 0;
@@ -678,12 +703,15 @@ input, select {
             <input type="range" id="brushIntensity" min="1" max="200" value="100" oninput="debounce3DRender()" title="Micro-Fibre Density">
             <span id="brushValDisplay" style="color:#374151; min-width:24px;">100%</span>
         </div>
+        <div class="effect-group">
+            <span>🎚 Tone:</span>
+            <input type="range" id="toneIntensity" min="0" max="100" value="0" oninput="document.getElementById('toneValDisplay').textContent=this.value+'%'; debounce3DRender()" title="Soften light colours (0% = original shade)">
+            <span id="toneValDisplay" style="color:#374151; min-width:24px;">0%</span>
+        </div>
     </div>
 <div id="fsContent" class="fs-content">
                 <canvas id="weaveCanvas"></canvas>
        </div>
-    
-    </div>
 </div>
             
 
@@ -1238,8 +1266,11 @@ function _isEmptyVal(v) { return v === undefined || v === null || v === '' || (A
 
 function collectLocalDesigns() {
     const out = [];
-    const keys = ["design_masters_data", "weave_designs", "w3d_designs_cache", "w3d_local_edits", "weave_designs_cache", "local_edits_cache",
-                  "warp_entry_data", "weft_entry_data", "denting_drawing_data", "graph_editor_data"];
+    const keys = [
+        "warp_entry_data", "weft_entry_data", "design_masters_data", "design_specs",
+        "denting_drawing_data", "local_edits_cache", "weave_designs",
+        "w3d_designs_cache", "w3d_local_edits", "weave_designs_cache", "graph_editor_data"
+    ];
     const altLineProps = ["lines", "rows", "entries", "items", "yarns", "data", "list"];
     keys.forEach(key => {
         const kind = key === "warp_entry_data" ? "warp" : (key === "weft_entry_data" ? "weft" : null);
@@ -1253,12 +1284,15 @@ function collectLocalDesigns() {
                 _isEmptyVal(rec.design_number) && _isEmptyVal(rec.name) && _isEmptyVal(rec.design) && fallbackName) {
                 rec.designNo = fallbackName;
             }
+            const dn = designName(rec);
+            if (!dn || dn === "Unnamed" || dn.includes("Live Warp Entry Preview")) return null;
             if (kind && _isEmptyVal(rec[kind + "Lines"])) {
                 for (const ap of altLineProps) {
                     if (Array.isArray(rec[ap]) && rec[ap].length) { rec[kind + "Lines"] = rec[ap]; break; }
                 }
                 if (_isEmptyVal(rec[kind + "Lines"]) && Array.isArray(rec[kind]) && rec[kind].length) rec[kind + "Lines"] = rec[kind];
             }
+            rec.__sourceKey = key;
             return rec;
         };
 
@@ -1270,8 +1304,7 @@ function collectLocalDesigns() {
             Object.keys(val).forEach(k => {
                 const v = val[k];
                 if (Array.isArray(v)) {
-                    // { "B 7788A": [ {color, ends}, ... ] }
-                    if (kind) { const o = { designNo: k }; o[kind + "Lines"] = clone(v); out.push(o); }
+                    if (kind) { const o = { designNo: k, __sourceKey: key }; o[kind + "Lines"] = clone(v); out.push(o); }
                 } else if (v && typeof v === "object") {
                     const r = fixRecord(v, k); if (r) out.push(r);
                 }
@@ -1282,29 +1315,69 @@ function collectLocalDesigns() {
 }
 
 function mergeDesigns(items) {
-    // FIX: merge by cleaned design name, and let NON-EMPTY values win.
-    // (Old code let an empty warpLines:[] of the first record overwrite real lines of later records.)
+    // Authoritative merge:
+    // - warp_entry_data always owns warpLines, warpRanges, fabricType/weaveType, onloom specs
+    // - weft_entry_data always owns weftLines, weftRanges
+    // - denting_drawing_data / local_edits_cache owns dentingPattern, drawingPattern, pickPattern, customMatrix, warpEndPlan
+    // - w3d_local_edits only adds 3D-only designs or Pantone shade overrides (applied in loadSelectedDesign)
     const map = new Map();
     const order = [];
-    const addRec = (rawD, priority) => {
-        if (!rawD) return;
+
+    const ensureEntry = (rawD) => {
+        if (!rawD) return null;
         const d = sanitizeDesignObj(clone(rawD));
-        if (!d) return;
+        if (!d) return null;
         const n = String(designName(d)).trim();
         const ck = cleanDesignName(n);
-        if (!n || n === "Unnamed" || n.toLowerCase() === "unnamed" || !ck) return;
-        if (!map.has(ck)) { map.set(ck, d); order.push(ck); return; }
-        const base = map.get(ck);
-        Object.keys(d).forEach(k => { if (_isEmptyVal(base[k]) && !_isEmptyVal(d[k])) base[k] = d[k]; });
+        if (!n || n === "Unnamed" || n.toLowerCase() === "unnamed" || !ck || n.includes("Live Warp Entry Preview")) return null;
+        if (!map.has(ck)) {
+            map.set(ck, d);
+            order.push(ck);
+        }
+        return map.get(ck);
     };
 
-    let rawEdits = {};
-    try { rawEdits = JSON.parse(dbGet("w3d_local_edits") || "{}"); } catch(e) {}
-    Object.keys(rawEdits).forEach(k => {
-        if (rawEdits[k]) { const r = clone(rawEdits[k]); if (_isEmptyVal(r.designNo) && _isEmptyVal(r.name)) r.designNo = String(k).trim(); addRec(r); }
+    const allItems = (items || []).filter(Boolean);
+
+    // 1. Seed all design names
+    allItems.forEach(rawD => {
+        const base = ensureEntry(rawD);
+        if (!base) return;
+        Object.keys(rawD).forEach(k => {
+            if (k === "__sourceKey") return;
+            if (_isEmptyVal(base[k]) && !_isEmptyVal(rawD[k])) base[k] = clone(rawD[k]);
+        });
     });
-    (items || []).filter(Boolean).forEach(rawD => addRec(rawD));
-    return order.map(k => map.get(k));
+
+    // 2. Apply authoritative Warp Entry & Weft Entry records
+    allItems.forEach(rawD => {
+        const src = rawD.__sourceKey || "";
+        const base = ensureEntry(rawD);
+        if (!base) return;
+        if (src === "warp_entry_data") {
+            if (Array.isArray(rawD.warpLines) && rawD.warpLines.length) base.warpLines = clone(rawD.warpLines);
+            if (Array.isArray(rawD.warpRanges)) base.warpRanges = clone(rawD.warpRanges);
+            ["fabricType", "weaveType", "construction", "isDoubleCloth", "onloomReed", "onloomPick", "onloomWidth", "count1", "count2"].forEach(k => {
+                if (!_isEmptyVal(rawD[k])) base[k] = clone(rawD[k]);
+            });
+        } else if (src === "weft_entry_data") {
+            if (Array.isArray(rawD.weftLines) && rawD.weftLines.length) base.weftLines = clone(rawD.weftLines);
+            if (Array.isArray(rawD.weftRanges)) base.weftRanges = clone(rawD.weftRanges);
+            ["weftCount", "weft2", "weftPick", "weftWidth", "weftMtrs"].forEach(k => {
+                if (!_isEmptyVal(rawD[k])) base[k] = clone(rawD[k]);
+            });
+        } else if (src === "denting_drawing_data" || src === "local_edits_cache") {
+            ["dentingPattern", "drawingPattern", "dentingPatternFormula", "drawingPatternFormula", "pickPattern", "customMatrix", "warpEndPlan", "warpLayerOrder"].forEach(k => {
+                if (!_isEmptyVal(rawD[k])) base[k] = clone(rawD[k]);
+            });
+        }
+    });
+
+    return order.map(k => {
+        const obj = map.get(k);
+        delete obj.__sourceKey;
+        return obj;
+    });
 }
 function extractLinesFromObj(obj, type) {
     if (!obj) return [];
@@ -1387,15 +1460,20 @@ function renderUIWithData(w=[], f=[]) {
             let countPrefix = countVal ? `<span style="color:#f59e0b; font-size:0.72rem; font-weight:bold; margin-right:5px;">[${escapeColourText(countVal)}]</span>` : "";
             let shadeTagBadge = x.shadeTag ? `<span class="shade-tag-badge" style="background:#2563eb;color:#fff;padding:1px 4px;border-radius:3px;font-size:0.58rem;margin-left:4px;">${escapeColourText(x.shadeTag)}</span>` : "";
 
-            fh += `<div>
+            const rowLayer = w3dNormalizeClothLayer(x.clothLayer, i + 1);
+            fh += `<div class="weft-entry-row">
                 <label>Wft${i+1}</label>
                 <button type="button" class="yarn-color-btn" id="weftBtn${i+1}" style="background:${x.hex};" onclick="openColourPickerForEntry('weft', ${i+1})"></button>
                 <div class="yarn-name-display" id="weftNameDisp${i+1}" onclick="openColourPickerForEntry('weft', ${i+1})" title="${rawOrigName}">
                     ${countPrefix}<span class="col-name-label">${rawOrigName}</span>${shadeTagBadge}
                 </div>
                 ${pantoneRowHTML('weft', i+1)}
-                <input type="color" id="weftC${i+1}" value="${x.hex}" data-orig-hex="${x.hex}" data-orig="${safeOrig}" data-tag="${escapeColourText(x.shadeTag)}" data-cnt="${escapeColourText(countVal)}" data-name="${escapeColourText(x.origName)}" data-cloth-layer="${escapeColourText(x.clothLayer || 'auto')}" style="display:none;">
+                <input type="color" id="weftC${i+1}" value="${x.hex}" data-orig-hex="${x.hex}" data-orig="${safeOrig}" data-tag="${escapeColourText(x.shadeTag)}" data-cnt="${escapeColourText(countVal)}" data-name="${escapeColourText(x.origName)}" data-cloth-layer="${rowLayer}" style="display:none;">
                 <input type="number" id="weftP${i+1}" value="${x.amount||''}" min="0" inputmode="numeric" oninput="updateYarnSummary('weft'); autoRefresh3D();">
+                <select class="weft-layer-select" id="weftLayer${i+1}" aria-label="Weft ${i+1} cloth layer" onchange="updateWeftClothLayer(${i+1}, this.value)">
+                    <option value="top" ${rowLayer === 'top' ? 'selected' : ''}>Top Pick</option>
+                    <option value="bottom" ${rowLayer === 'bottom' ? 'selected' : ''}>Bottom Pick</option>
+                </select>
                 <div class="set-box" style="display:none;">
                     <input type="number" id="weftSpan${i+1}" value="${spanVal}">
                     <input type="number" id="weftRep${i+1}" value="${repVal}">
@@ -1629,7 +1707,7 @@ async function importFromFirebase(manual = false) {
                     const res3D = await supabaseClient
                         .from("erp_sync_data")
                         .select("id, json_data")
-                        .in("id", ["w3d_local_edits", "w3d_designs_cache"]);
+                        .in("id", ["w3d_local_edits", "w3d_designs_cache", "warp_entry_data", "weft_entry_data", "denting_drawing_data", "design_specs"]);
                     if (res3D && !res3D.error && Array.isArray(res3D.data)) {
                         const cloudEditsRow = res3D.data.find(row => row.id === "w3d_local_edits");
                         const cloudCacheRow = res3D.data.find(row => row.id === "w3d_designs_cache");
@@ -1654,6 +1732,17 @@ async function importFromFirebase(manual = false) {
                         if (cloudCacheRow && Array.isArray(cloudCacheRow.json_data)) {
                             cloudData.push(...cloudCacheRow.json_data);
                         }
+                        ["warp_entry_data", "weft_entry_data", "denting_drawing_data", "design_specs"].forEach(syncKey => {
+                            const row = res3D.data.find(r => r.id === syncKey);
+                            if (row && row.json_data && typeof row.json_data === "object") {
+                                const rawStr = JSON.stringify(row.json_data);
+                                if (window.StorageDB?.setItem) window.StorageDB.setItem(syncKey, rawStr, true);
+                                else localStorage.setItem(syncKey, rawStr);
+                                if (Array.isArray(row.json_data)) {
+                                    cloudData.push(...row.json_data.map(item => ({ ...item, __sourceKey: syncKey })));
+                                }
+                            }
+                        });
                     }
                 } catch (restore3DError) {
                     console.warn("3D cloud cache restore skipped", restore3DError);
@@ -1821,20 +1910,43 @@ function loadSelectedDesign(){
             const authoritativeWeftLines = extractLinesFromObj(weftEntryMatch, "weft");
             if (authoritativeWeftLines.length) weftLinesData = clone(authoritativeWeftLines);
         }
-        // A saved 3D edit is the latest user-edited snapshot. Restore the complete
-        // Warp/Weft rows after entry-page sources so old ends/picks cannot overwrite it.
-        if (Array.isArray(w3dEditWarpLines) && w3dEditWarpLines.length) {
+        // Fallback to 3D saved lines ONLY when neither warp_entry_data nor weft_entry_data has lines
+        if ((!warpLinesData || !warpLinesData.length) && Array.isArray(w3dEditWarpLines) && w3dEditWarpLines.length) {
             warpLinesData = clone(w3dEditWarpLines);
         }
-        if (Array.isArray(w3dEditWeftLines) && w3dEditWeftLines.length) {
+        if ((!weftLinesData || !weftLinesData.length) && Array.isArray(w3dEditWeftLines) && w3dEditWeftLines.length) {
             weftLinesData = clone(w3dEditWeftLines);
         }
-        // Saved 3D colour changes (w3d_local_edits) stay on top of the entry-page lines.
-        [[warpLinesData, w3dEditWarpLines], [weftLinesData, w3dEditWeftLines]].forEach(([target, edit]) => {
-            if(!Array.isArray(target) || !Array.isArray(edit) || target.length !== edit.length) return;
+        // Apply saved 3D Pantone shade & clothLayer overrides onto the fresh warp_entry / weft_entry rows
+        // without ever overwriting newly saved ends, picks, beam assignments, or added rows!
+        [[warpLinesData, w3dEditWarpLines, false], [weftLinesData, w3dEditWeftLines, true]].forEach(([target, edit, isWeft]) => {
+            if (!Array.isArray(target) || !Array.isArray(edit) || !edit.length) return;
+            const sameLength = target.length === edit.length;
             target.forEach((ln, i) => {
-                const h = String((edit[i] && (edit[i].hex || edit[i].colour || edit[i].color)) || "").trim();
-                if(ln && /^#[0-9a-f]{3,6}$/i.test(h)) ln.hex = h.toLowerCase();
+                if (!ln) return;
+                const rawTargetCol = cleanBaseColorName(ln.colourName || ln.origName || ln.color || ln.colour || "").toLowerCase();
+                let matchedEdit = null;
+                if (sameLength && edit[i]) {
+                    const rawEditCol = cleanBaseColorName(edit[i].origName || edit[i].colourName || edit[i].color || edit[i].colour || "").toLowerCase();
+                    if (!rawTargetCol || !rawEditCol || rawTargetCol === rawEditCol) {
+                        matchedEdit = edit[i];
+                    }
+                }
+                if (!matchedEdit && rawTargetCol) {
+                    matchedEdit = edit.find(e => e && cleanBaseColorName(e.origName || e.colourName || e.color || e.colour || "").toLowerCase() === rawTargetCol) || null;
+                }
+                if (!matchedEdit) return;
+                const h = String(matchedEdit.hex || "").trim();
+                const pantoneTag = String(matchedEdit.shadeTag || "").trim();
+                if (/^#[0-9a-f]{3,6}$/i.test(h)) {
+                    ln.hex = h.toLowerCase();
+                }
+                if (pantoneTag) {
+                    ln.shadeTag = pantoneTag;
+                }
+                if (isWeft && matchedEdit.clothLayer && matchedEdit.clothLayer !== "auto" && (!ln.clothLayer || ln.clothLayer === "auto")) {
+                    ln.clothLayer = matchedEdit.clothLayer;
+                }
             });
         });
         activeDesignObj = sanitizeDesignObj(clone(baseObj));
@@ -1881,6 +1993,15 @@ function loadSelectedDesign(){
             }
         } catch(e) {}
 
+        let dentEditorEditMatch = null;
+        try {
+            let lEdits = JSON.parse(dbGet("local_edits_cache") || "{}");
+            if (lEdits && typeof lEdits === "object") {
+                let lk = Object.keys(lEdits).find(k => cleanDesignName(k) === selectedClean || cleanDesignName(designName(lEdits[k])) === selectedClean);
+                if (lk) dentEditorEditMatch = lEdits[lk];
+            }
+        } catch(e) {}
+
         let dMasters = safeJSON("design_masters_data", []);
         let masterMatch = Array.isArray(dMasters) ? dMasters.find(m => cleanDesignName(designName(m)) === selectedClean) : null;
         if (!masterMatch && Array.isArray(dMasters) && rawDigits) {
@@ -1918,7 +2039,22 @@ function loadSelectedDesign(){
         activeDesignObj.finishPick = activeDesignObj.finishPick || masterMatch?.finishPick ||
             masterMatch?.finishedPick || matchedDesignSpec?.finishPick || matchedDesignSpec?.finishedPick || "";
 
-        let matrixToUse = w3dEditObj?.customMatrix || dentDrawMatch?.customMatrix || masterMatch?.customMatrix || sourceObj.customMatrix || sourceObj.matrix || sourceObj.weaveGraph || sourceObj.graphGrid || sourceObj.graphMatrix;
+        // The Denting/Drawing Graph Editor is the source of truth for the weave
+        // matrix. A 3D-local edit cache may contain an older customMatrix; never
+        // let that stale snapshot override a newly saved Graph Editor matrix.
+        // Fall back to 3D cache only when no graph/master matrix is available.
+        const _latestGraphRec = [dentEditorEditMatch, dentDrawMatch].filter(Boolean).sort((a, b) => {
+            const tA = typeof a?._savedAt === "number" ? a._savedAt : (Date.parse(a?.timestamp || "") || 0);
+            const tB = typeof b?._savedAt === "number" ? b._savedAt : (Date.parse(b?.timestamp || "") || 0);
+            return tB - tA;
+        })[0] || null;
+        let matrixToUse = _latestGraphRec?.customMatrix || _latestGraphRec?.matrix || _latestGraphRec?.weaveGraph || _latestGraphRec?.graphGrid || _latestGraphRec?.graphMatrix ||
+            dentEditorEditMatch?.customMatrix || dentEditorEditMatch?.matrix ||
+            dentDrawMatch?.customMatrix || dentDrawMatch?.matrix ||
+            masterMatch?.customMatrix ||
+            sourceObj.customMatrix || sourceObj.matrix ||
+            sourceObj.weaveGraph || sourceObj.graphGrid || sourceObj.graphMatrix ||
+            w3dEditObj?.customMatrix;
         if(matrixToUse && Array.isArray(matrixToUse) && matrixToUse.length > 0) {
             weavePatterns.custom = JSON.parse(JSON.stringify(matrixToUse));
             activeDesignObj.customMatrix = weavePatterns.custom;
@@ -1927,16 +2063,36 @@ function loadSelectedDesign(){
         }
 
         let mCols = (weavePatterns.custom && weavePatterns.custom[0]) ? weavePatterns.custom[0].length : 4;
-        let drawVal = w3dEditObj?.drawingPatternFormula || w3dEditObj?.drawingPattern || dentDrawMatch?.drawingPatternFormula || dentDrawMatch?.drawingPattern || sourceObj.drawingPatternFormula || sourceObj.drawingPattern || "";
+        // Graph Editor's saved pick/drawing formula must likewise override an
+        // older 3D-local cached formula so the matrix is repeated on the same picks.
+        let drawVal = dentEditorEditMatch?.drawingPatternFormula || dentEditorEditMatch?.drawingPattern ||
+            dentDrawMatch?.drawingPatternFormula || dentDrawMatch?.drawingPattern ||
+            masterMatch?.drawingPatternFormula || masterMatch?.drawingPattern ||
+            sourceObj.drawingPatternFormula || sourceObj.drawingPattern ||
+            w3dEditObj?.drawingPatternFormula || w3dEditObj?.drawingPattern || "";
         if (!drawVal) {
             let autoArr = [];
             for(let f=1; f<=mCols; f++) autoArr.push(f);
             drawVal = autoArr.join(",");
         }
-        let dentVal = w3dEditObj?.dentingPatternFormula || w3dEditObj?.dentingPattern || dentDrawMatch?.dentingPatternFormula || dentDrawMatch?.dentingPattern || sourceObj.dentingPatternFormula || sourceObj.dentingPattern || "2";
+        let dentVal = dentEditorEditMatch?.dentingPatternFormula || dentEditorEditMatch?.dentingPattern ||
+            dentDrawMatch?.dentingPatternFormula || dentDrawMatch?.dentingPattern ||
+            masterMatch?.dentingPatternFormula || masterMatch?.dentingPattern ||
+            sourceObj.dentingPatternFormula || sourceObj.dentingPattern ||
+            w3dEditObj?.dentingPatternFormula || w3dEditObj?.dentingPattern || "2";
 
         if($("dentingPatternInput")) $("dentingPatternInput").value = dentVal;
         if($("drawingPatternInput")) $("drawingPatternInput").value = drawVal;
+
+        // Weft (Pick) Repeats Formula: the Graph Editor's saved formula is the
+        // source of truth, exactly like the drawing/denting formulas above.
+        // Without this, an older cached pickPattern repeated the weft blocks
+        // on the wrong picks (weft-wise mismatch) in every view and in print.
+        const pickVal = dentEditorEditMatch?.pickPattern || dentDrawMatch?.pickPattern || masterMatch?.pickPattern ||
+            sourceObj.pickPattern || w3dEditObj?.pickPattern || "";
+        if (pickVal) activeDesignObj.pickPattern = pickVal;
+        const planVal = dentEditorEditMatch?.warpEndPlan || dentDrawMatch?.warpEndPlan || sourceObj.warpEndPlan || w3dEditObj?.warpEndPlan || null;
+        if (Array.isArray(planVal) && planVal.length) activeDesignObj.warpEndPlan = clone(planVal);
 
         if($("designStatus")) {
             $("designStatus").textContent = (!warpLinesData.length || !weftLinesData.length)
@@ -2054,6 +2210,7 @@ async function saveCurrentDesign() {
         data.designNo = name;
         data.name = name;
         data.timestamp = new Date().toISOString();
+        data._w3dSavedAt = Date.now();
 
         const cleanName = cleanDesignName(name);
 
@@ -2264,35 +2421,59 @@ function isSeersuckerThread(colHex, origName, countVal){
     return isCountPuff || isNamePuff;
 }
 
-function getSimulationPicks(mRows, str){
-    let seq = [];
+function getSimulationPicks(mRows, str, targetTotalPicks = 0){
     if (Array.isArray(str)) str = str.join(",");
-    if (str == null) str = "";
-    let rowB = getPrintBracketMap(str, false);
-    let hasBrackets = Object.keys(rowB.map).length > 0;
-    if(!hasBrackets){
-        for(let i = 0; i < mRows; i++) seq.push(i);
-        return seq;
+    if (str == null || String(str).trim() === "") {
+        return Array.from({ length: mRows }, (_, i) => i);
     }
-    for(let r = 1; r <= mRows; r++){
-        if(rowB.isBot[r]){
-            let top = r;
-            for(let b = r; b <= mRows; b++){
-                if(rowB.isTop[b]){ top = b; break; }
-            }
-            let txt = rowB.map[top] ? rowB.map[top].text : "";
-            let repeats = parseInt(txt.replace(/[^0-9]/g, '')) || 1;
-            for(let i = 0; i < repeats; i++){
-                for(let j = r; j <= top; j++){
-                    seq.push(j - 1);
+
+    const s = String(str).toLowerCase().replace(/\s+/g, '').replace(/[x×X*]/g, '*');
+    const parts = s.split(',').filter(Boolean);
+    const repeatSeq = [];
+    const pickCountSeq = [];
+    let hasValidToken = false;
+
+    for (const p of parts) {
+        const rangeMatch = /^(?:\()?(\d+)-(\d+)(?:\))?(?:\*(\d+))?$/.exec(p);
+        if (rangeMatch) {
+            hasValidToken = true;
+            const a = Math.max(1, Math.min(mRows, parseInt(rangeMatch[1], 10)));
+            const b = Math.max(1, Math.min(mRows, parseInt(rangeMatch[2], 10)));
+            const lo = Math.min(a, b);
+            const hi = Math.max(a, b);
+            const span = hi - lo + 1;
+            const rep = Math.max(1, parseInt(rangeMatch[3] || "1", 10));
+
+            for (let i = 0; i < rep; i++) {
+                for (let rowNum = lo; rowNum <= hi; rowNum++) {
+                    repeatSeq.push(rowNum - 1);
                 }
             }
-            r = top;
-        } else if(!rowB.skip[r]){
-            seq.push(r - 1);
+            for (let i = 0; i < rep; i++) {
+                pickCountSeq.push((lo - 1) + (i % span));
+            }
+            continue;
+        }
+
+        const singleMatch = /^(\d+)(?:\*(\d+))?$/.exec(p);
+        if (singleMatch) {
+            hasValidToken = true;
+            const rowNum = Math.max(1, Math.min(mRows, parseInt(singleMatch[1], 10)));
+            const rep = Math.max(1, parseInt(singleMatch[2] || "1", 10));
+            for (let i = 0; i < rep; i++) {
+                repeatSeq.push(rowNum - 1);
+                pickCountSeq.push(rowNum - 1);
+            }
         }
     }
-    return seq;
+
+    if (!hasValidToken || !repeatSeq.length) {
+        return Array.from({ length: mRows }, (_, i) => i);
+    }
+
+    // Always return the full expanded pick sequence (repeatSeq) so every pick
+    // follows the exact peg plan order without freezing on a single matrix row.
+    return repeatSeq;
 }
 
 function isWarpUp(pickRow, warpIndex, type, draftArr, pickSeq){
@@ -2338,7 +2519,18 @@ function hexToRgb(hex) {
     let c = hex.charAt(0) === '#' ? hex.substring(1) : hex;
     if(c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
     let num = parseInt(c, 16);
-    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    let rgb = { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    // Tone slider: darkens light yarn shades (e.g. L.Grey) more than dark ones.
+    // 0% = exact colour from the colour library.
+    const toneEl = document.getElementById('toneIntensity');
+    const tone = toneEl ? (parseFloat(toneEl.value) || 0) : 0;
+    if(tone > 0){
+        const gam = 1 + tone / 100 * 3.5;
+        rgb = { r: Math.round(255 * Math.pow(rgb.r / 255, gam)),
+                g: Math.round(255 * Math.pow(rgb.g / 255, gam)),
+                b: Math.round(255 * Math.pow(rgb.b / 255, gam)) };
+    }
+    return rgb;
 }
 
 function shadeFast(r, g, b, factor) {
@@ -2368,24 +2560,61 @@ function isDoubleClothSimulation(){
     });
 }
 
+// Weave 3D's visible per-row Top/Bottom pick selector. The selected layer is
+// stored on the existing Weft Entry color input so preview, peg plan, and print
+// all consume the same source without editing the Weft Entry page.
+function w3dNormalizeClothLayer(value, rowIndex){
+    const raw = String(value ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+    if(raw.includes("bottom") || raw.includes("ground") || raw.includes("lower") || raw.includes("keel") || raw === "beam 2" || raw === "beam2") return "bottom";
+    if(raw.includes("top") || raw.includes("upper") || raw.includes("mel") || raw === "beam 1" || raw === "beam1") return "top";
+    return (Number(rowIndex) % 2 === 1) ? "top" : "bottom";
+}
+function updateWeftClothLayer(rowIndex, layer){
+    const input = $("weftC" + rowIndex);
+    const select = $("weftLayer" + rowIndex);
+    const normalized = String(layer).toLowerCase() === "bottom" ? "bottom" : "top";
+    if(input) input.setAttribute("data-cloth-layer", normalized);
+    if(select && select.value !== normalized) select.value = normalized;
+    // Keep the in-memory design synchronized; saveCurrentDesign persists it.
+    if(activeDesignObj && Array.isArray(activeDesignObj.weftLines)){
+        const row = activeDesignObj.weftLines[rowIndex - 1];
+        if(row) row.clothLayer = normalized;
+    }
+    debounce3DRender();
+}
+
 // Double Cloth weft logic: 1 pick of the Top cloth weft colour, then 1 pick of the
 // Bottom cloth weft colour (alternating). Works only on the 3D simulation arrays.
 function w3dInterleaveDoubleClothWeft(weftArr, infoArr, layerArr){
-    // Preserve the exact Weft Entry / graph pick sequence. The layer map controls
-    // which cloth owns each pick; it must not reorder picks across the width/height.
-    const layers = weftArr.map((_, i) => {
-        const rawLayer = String(layerArr?.[i] || "").trim().toLowerCase();
-        return rawLayer.includes("bottom") ? "bottom" :
-            (rawLayer.includes("top") ? "top" : (i % 2 === 0 ? "top" : "bottom"));
+    // Simulation order is Top pick 1, Bottom pick 1, Top pick 2, Bottom pick 2.
+    // Keep the saved Weft Entry rows, colours and yarn information unchanged.
+    const normalized = weftArr.map((_, i) => {
+        const raw = String(layerArr?.[i] || "").trim().toLowerCase();
+        return raw.includes("bottom") || raw.includes("ground") || raw.includes("lower")
+            ? "bottom" : (raw.includes("top") || raw.includes("upper")
+                ? "top" : (i % 2 === 0 ? "top" : "bottom"));
     });
-    return { weft: weftArr.slice(), info: (infoArr || []).slice(), layers };
+    const top = [], bottom = [];
+    normalized.forEach((layer, index) => (layer === "top" ? top : bottom).push(index));
+    const order = [];
+    let t = 0, b = 0;
+    while(t < top.length || b < bottom.length){
+        if(t < top.length) order.push(top[t++]);
+        if(b < bottom.length) order.push(bottom[b++]);
+    }
+    return {
+        weft: order.map(i => weftArr[i]),
+        info: order.map(i => (infoArr || [])[i]),
+        layers: order.map(i => normalized[i])
+    };
 }
 
 // Resolve the layer selected for one saved Weft Entry row.
 // Explicit Top/Bottom selection always wins; only legacy/Auto rows use
 // the entry-row fallback (row 1 = Top, row 2 = Bottom, and so on).
 function w3dWeftEntryLayer(input, rowIndex){
-    const attrValue = input?.getAttribute("data-cloth-layer") ??
+    const visibleSelect = $("weftLayer" + rowIndex);
+    const attrValue = visibleSelect?.value ?? input?.getAttribute("data-cloth-layer") ??
         input?.getAttribute("data-layer") ?? input?.getAttribute("data-cloth");
     let rawValue = attrValue;
 
@@ -2417,9 +2646,20 @@ function w3dNormalizeBeamLayer(value){
 
 // Double Cloth warp logic: preserve Warp Entry / denting end order.
 function w3dDoubleClothOrder(layerArr){
-    // Keep warp ends in the same left-to-right order as Warp Entry / denting.
-    // Top/Ground is a layer label, not an instruction to regroup ends.
-    return layerArr.map((_, i) => i);
+    // Simulation order: Top end 1, Bottom end 1, Top end 2, Bottom end 2.
+    // Each layer retains its own original end order.
+    const top = [], bottom = [];
+    layerArr.forEach((layer, index) => {
+        if(layer === "top") top.push(index);
+        else if(layer === "bottom") bottom.push(index);
+    });
+    const order = [];
+    let t = 0, b = 0;
+    while(t < top.length || b < bottom.length){
+        if(t < top.length) order.push(top[t++]);
+        if(b < bottom.length) order.push(bottom[b++]);
+    }
+    return order;
 }
 
 function prepareDoubleClothCanvases(){
@@ -2479,6 +2719,227 @@ function prepareDoubleClothCanvases(){
         });
     }
 }
+
+function w3dGetDentDrawSource(selectedVal) {
+    const cleanTarget = cleanDesignName(selectedVal || (activeDesignObj ? designName(activeDesignObj) : ""));
+    let ddMatch = null;
+    let masterMatch = null;
+    let editMatch = null;
+    let w3dEditMatch = null;
+
+    try {
+        const ddRaw = safeJSON("denting_drawing_data", []);
+        const ddArr = Array.isArray(ddRaw)
+            ? ddRaw
+            : (ddRaw && typeof ddRaw === "object"
+                ? Object.entries(ddRaw).map(([k, v]) => (v && typeof v === "object" ? { designNo: k, ...v } : null)).filter(Boolean)
+                : []);
+        if (ddArr.length) {
+            ddMatch = ddArr.find(d => cleanDesignName(designName(d)) === cleanTarget) || null;
+        }
+    } catch (e) {}
+
+    try {
+        const mArr = safeJSON("design_masters_data", []);
+        if (Array.isArray(mArr)) {
+            masterMatch = mArr.find(d => cleanDesignName(designName(d)) === cleanTarget) || null;
+        }
+    } catch (e) {}
+
+    try {
+        const lEdits = safeJSON("local_edits_cache", {});
+        if (lEdits && typeof lEdits === "object") {
+            const k = Object.keys(lEdits).find(key =>
+                cleanDesignName(key) === cleanTarget || cleanDesignName(designName(lEdits[key])) === cleanTarget
+            );
+            if (k) editMatch = lEdits[k];
+        }
+    } catch (e) {}
+
+    try {
+        const w3dEdits = safeJSON("w3d_local_edits", {});
+        if (w3dEdits && typeof w3dEdits === "object") {
+            const k = Object.keys(w3dEdits).find(key =>
+                cleanDesignName(key) === cleanTarget || cleanDesignName(designName(w3dEdits[key])) === cleanTarget
+            );
+            if (k) w3dEditMatch = w3dEdits[k];
+        }
+    } catch (e) {}
+
+    const ddPreferred = [editMatch, ddMatch].filter(Boolean).sort((a, b) => {
+        const tA = typeof a?._savedAt === "number" ? a._savedAt : (Date.parse(a?.timestamp || "") || 0);
+        const tB = typeof b?._savedAt === "number" ? b._savedAt : (Date.parse(b?.timestamp || "") || 0);
+        return tB - tA;
+    })[0] || null;
+
+    const candidates = [ddPreferred, w3dEditMatch, masterMatch, activeDesignObj].filter(Boolean);
+    const best = ddPreferred || candidates.reduce((acc, cur) => {
+        const tAcc = typeof acc?._savedAt === "number" ? acc._savedAt : (Date.parse(acc?.timestamp || "") || 0);
+        const tCur = typeof cur?._savedAt === "number" ? cur._savedAt : (Date.parse(cur?.timestamp || "") || 0);
+        return tCur >= tAcc ? cur : acc;
+    }, candidates[0] || {});
+
+    const resolvedMatrix =
+        ddPreferred?.customMatrix || ddPreferred?.matrix || ddPreferred?.weaveGraph || ddPreferred?.graphGrid || ddPreferred?.graphMatrix ||
+        editMatch?.customMatrix || editMatch?.matrix || editMatch?.weaveGraph || editMatch?.graphGrid || editMatch?.graphMatrix ||
+        ddMatch?.customMatrix || ddMatch?.matrix || ddMatch?.weaveGraph || ddMatch?.graphGrid || ddMatch?.graphMatrix ||
+        best?.customMatrix || best?.matrix || best?.weaveGraph || best?.graphGrid || best?.graphMatrix ||
+        masterMatch?.customMatrix || activeDesignObj?.customMatrix || null;
+
+    return {
+        dentFormula: ddPreferred?.dentingPatternFormula || ddPreferred?.dentingPattern || editMatch?.dentingPatternFormula || editMatch?.dentingPattern || ddMatch?.dentingPatternFormula || ddMatch?.dentingPattern || best.dentingPatternFormula || best.dentingPattern || $("dentingPatternInput")?.value || "2",
+        drawFormula: ddPreferred?.drawingPatternFormula || ddPreferred?.drawingPattern || editMatch?.drawingPatternFormula || editMatch?.drawingPattern || ddMatch?.drawingPatternFormula || ddMatch?.drawingPattern || best.drawingPatternFormula || best.drawingPattern || $("drawingPatternInput")?.value || "1,2,3,4",
+        pickFormula: ddPreferred?.pickPattern || editMatch?.pickPattern || ddMatch?.pickPattern || best.pickPattern || activeDesignObj?.pickPattern || "",
+        customMatrix: resolvedMatrix,
+        warpEndPlan: Array.isArray(ddPreferred?.warpEndPlan) ? ddPreferred.warpEndPlan : (Array.isArray(editMatch?.warpEndPlan) ? editMatch.warpEndPlan : (Array.isArray(ddMatch?.warpEndPlan) ? ddMatch.warpEndPlan : (Array.isArray(best.warpEndPlan) ? best.warpEndPlan : null)))
+    };
+}
+
+// Single Cloth View: which yarn is really visible on the face for one face cell
+// (top end + its paired bottom end  x  top pick + its paired bottom pick).
+// A warp end is visible when it is lifted over every pick of the cell; a pick is
+// visible when it passes over (below nothing) both ends. This reads every mark of
+// the graph (frames 1-8 / picks 1-8), so colour-interchange blocks show correctly.
+function w3dFaceResolve(T, B, tEnd, bEnd, type, drawArr, pickSeq){
+    const g = (p, e) => {
+        const fd = e.frameNo ? [e.frameNo] : drawArr;
+        return isWarpUp(p, e.frameNo ? 0 : e.colIndex, type, fd, pickSeq) ? 1 : 0;
+    };
+    if (B === undefined || B === null || !bEnd) {
+        return g(T, tEnd) ? { end: tEnd, pick: null } : { end: null, pick: T };
+    }
+
+    const tOnT = g(T, tEnd); // top end vs top pick
+    const tOnB = g(B, tEnd); // top end vs bottom pick
+    const bOnT = g(T, bEnd); // bottom end vs top pick
+    const bOnB = g(B, bEnd); // bottom end vs bottom pick
+
+    // Stitching / interchange warp floats over both picks
+    if (tOnT === 1 && tOnB === 1) return { end: tEnd, pick: null };
+    if (bOnT === 1 && bOnB === 1) return { end: bEnd, pick: null };
+
+    // Top cloth on face (top warp stays above bottom pick)
+    if (tOnB === 1) {
+        return tOnT === 1 ? { end: tEnd, pick: null } : { end: null, pick: T };
+    }
+
+    // Bottom cloth interchanged to face (bottom warp lifts over top pick)
+    if (bOnT === 1) {
+        return bOnB === 1 ? { end: bEnd, pick: null } : { end: null, pick: B };
+    }
+
+    // Fallback when both picks float on top
+    if (tOnT === 0 && bOnT === 0) return { end: null, pick: T };
+    if (tOnB === 0 && bOnB === 0) return { end: null, pick: B };
+    return tOnT === 1 ? { end: tEnd, pick: null } : { end: null, pick: T };
+}
+
+function w3dBuildDentingPositions(realWarpLength, dentArr, drawArr, warpEndPlan, drawW, left, warpYarnInfos, seerMap) {
+    const planNonEmptyCount = Array.isArray(warpEndPlan)
+        ? warpEndPlan.filter(item => item && !item.empty && (parseInt(item.warpEnd, 10) || 0) > 0).length
+        : 0;
+    if (Array.isArray(warpEndPlan) && warpEndPlan.length > 0 && planNonEmptyCount === realWarpLength) {
+        const dentBuckets = new Map();
+        let maxDentNo = 0;
+
+        warpEndPlan.forEach(item => {
+            const dNo = Math.max(1, parseInt(item.dentNo, 10) || 1);
+            if (dNo > maxDentNo) maxDentNo = dNo;
+            if (!dentBuckets.has(dNo)) dentBuckets.set(dNo, []);
+            if (!item.empty && (parseInt(item.warpEnd, 10) || 0) > 0) {
+                dentBuckets.get(dNo).push(item);
+            }
+        });
+
+        const dentsRequired = Math.max(1, maxDentNo);
+        const dentWidthPx = drawW / dentsRequired;
+        const warpPositions = [];
+        let fallbackEndIdx = 0;
+
+        for (let d = 1; d <= dentsRequired; d++) {
+            const x = left + (d - 1) * dentWidthPx;
+            const entries = dentBuckets.get(d) || [];
+            if (entries.length === 0) {
+                warpPositions.push({ colIndex: -1, x, w: dentWidthPx, isEmpty: true, dentNo: d });
+                continue;
+            }
+            const baseYarnW = dentWidthPx / entries.length;
+            entries.forEach((entry, slotIdx) => {
+                const rawEndIndex = (parseInt(entry.warpEnd, 10) || (fallbackEndIdx + 1)) - 1;
+                const colIndex = ((rawEndIndex % realWarpLength) + realWarpLength) % realWarpLength;
+                const info = warpYarnInfos[colIndex % warpYarnInfos.length] || { thicknessMultiplier: 1.0 };
+                const isThickSeer = Boolean(seerMap[colIndex % seerMap.length]);
+                const frameOverride = Math.max(1, parseInt(entry.frameNo, 10) || (parseInt(drawArr[colIndex % drawArr.length], 10) || 1));
+
+                warpPositions.push({
+                    colIndex,
+                    x: x + slotIdx * baseYarnW,
+                    w: baseYarnW,
+                    baseW: baseYarnW,
+                    isEmpty: false,
+                    isSeer: isThickSeer,
+                    thicknessMultiplier: info.thicknessMultiplier,
+                    dentNo: d,
+                    frameNo: frameOverride
+                });
+                fallbackEndIdx++;
+            });
+        }
+
+        if (warpPositions.length > 0) {
+            return { warpPositions, dentsRequired, dentWidthPx };
+        }
+    }
+
+    let dentsRequired = 0;
+    let endsRemaining = realWarpLength;
+    let dIdx = 0;
+    while (endsRemaining > 0) {
+        const patternValue = Math.max(0, parseInt(dentArr[dIdx % dentArr.length], 10) || 0);
+        dentsRequired++;
+        if (patternValue > 0) endsRemaining -= Math.min(patternValue, endsRemaining);
+        dIdx++;
+        if (dIdx > 50000) break;
+    }
+    if (dentsRequired <= 0) dentsRequired = Math.max(1, realWarpLength);
+
+    const dentWidthPx = drawW / dentsRequired;
+    const warpPositions = [];
+    let endIndex = 0;
+    let dentIndex = 0;
+
+    while (endIndex < realWarpLength && dentIndex < dentsRequired) {
+        const requestedEnds = Math.max(0, parseInt(dentArr[dentIndex % dentArr.length], 10) || 0);
+        const x = left + dentIndex * dentWidthPx;
+        if (requestedEnds === 0) {
+            warpPositions.push({ colIndex: -1, x, w: dentWidthPx, isEmpty: true, dentNo: dentIndex + 1 });
+        } else {
+            const actualEnds = Math.min(requestedEnds, realWarpLength - endIndex);
+            const baseYarnW = dentWidthPx / Math.max(1, actualEnds);
+            for (let e = 0; e < actualEnds; e++) {
+                const info = warpYarnInfos[endIndex % warpYarnInfos.length] || { thicknessMultiplier: 1.0 };
+                const isThickSeer = Boolean(seerMap[endIndex % seerMap.length]);
+                const frameOverride = Math.max(1, parseInt(drawArr[endIndex % drawArr.length], 10) || 1);
+                warpPositions.push({
+                    colIndex: endIndex,
+                    x: x + e * baseYarnW,
+                    w: baseYarnW,
+                    baseW: baseYarnW,
+                    isEmpty: false,
+                    isSeer: isThickSeer,
+                    thicknessMultiplier: info.thicknessMultiplier,
+                    dentNo: dentIndex + 1,
+                    frameNo: frameOverride
+                });
+                endIndex++;
+            }
+        }
+        dentIndex++;
+    }
+
+    return { warpPositions, dentsRequired, dentWidthPx };
+}
+
 function draw3DWeave(layerMode = "all"){
     prepareDoubleClothCanvases();
     if(layerMode === "all" && isDoubleClothSimulation()){
@@ -2650,7 +3111,7 @@ function draw3DWeave(layerMode = "all"){
         
         if(isDoubleClothSimulation() && baseWeft.length){ const dcW = w3dInterleaveDoubleClothWeft(baseWeft, baseWeftYarnInfo, baseWeftLayerMap); baseWeft = dcW.weft; baseWeftYarnInfo = dcW.info; baseWeftLayerMap = dcW.layers; }
 
-        if(!baseWarp.length){ baseWarp = [{r:30,g:58,b:138}, {r:255,g:255,b:255}]; warpSeerMap = [false, false]; baseWarpYarnInfo = [{thicknessMultiplier: 1.0, diameter_mm: 0.14}, {thicknessMultiplier: 1.0, diameter_mm: 0.14}]; }
+        if(!baseWarp.length){ baseWarp = [{r:30,g:58,b:138}, {r:255,g:255,b:255}]; warpSeerMap = [false, false]; baseWarpYarnInfo = [{thicknessMultiplier: 1.0, diameter_mm: 0.14}, {thicknessMultiplier: 1.0, diameter_mm: 0.14}]; if(isDoubleClothSimulation()) baseWarpBeamMap = ["top","bottom"]; }
         if(!baseWeft.length){ baseWeft = [{r:239,g:68,b:68}, {r:30,g:58,b:138}]; baseWeftYarnInfo = [{thicknessMultiplier: 1.0, diameter_mm: 0.14}, {thicknessMultiplier: 1.0, diameter_mm: 0.14}]; baseWeftLayerMap = ["top", "bottom"]; }
         
         let warp = []; let seerMap = []; let warpYarnInfos = []; let warpBeamMap = [];
@@ -2751,11 +3212,17 @@ function draw3DWeave(layerMode = "all"){
         const physH_cm = physH_mm / 10;
         liveDesignDimensions = { widthCm: physW_cm, heightCm: physH_cm, singleW_cm: singleW_cm, singleH_cm: singleH_cm, singleW_mm: singleW_mm, singleH_mm: singleH_mm };
         
-        let rawDent = $("dentingPatternInput")?.value || activeDesignObj?.dentingPatternFormula || activeDesignObj?.dentingPattern || "2";
-        let rawDraw = $("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
+        const ddSrc = w3dGetDentDrawSource(activeDesignObj ? designName(activeDesignObj) : "");
+        if (Array.isArray(ddSrc.customMatrix) && ddSrc.customMatrix.length > 0) {
+            weavePatterns.custom = JSON.parse(JSON.stringify(ddSrc.customMatrix));
+        }
+        let rawDent = ddSrc.dentFormula || $("dentingPatternInput")?.value || activeDesignObj?.dentingPatternFormula || activeDesignObj?.dentingPattern || "2";
+        let rawDraw = ddSrc.drawFormula || $("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
+        if($("dentingPatternInput") && $("dentingPatternInput").value !== rawDent) $("dentingPatternInput").value = rawDent;
+        if($("drawingPatternInput") && $("drawingPatternInput").value !== rawDraw) $("drawingPatternInput").value = rawDraw;
         let dentArr = expandPattern(rawDent); if(!dentArr.length) dentArr = [2];
         let drawArr = expandPattern(rawDraw); if(!drawArr.length) drawArr = [1,2,3,4];
-        
+
         let dentsRequired = 0; let endsRemaining = realWarpLength; let dIdx = 0;
         while(endsRemaining > 0) {
             const patternValue = Math.max(0, parseInt(dentArr[dIdx % dentArr.length]) || 0);
@@ -2792,24 +3259,12 @@ function draw3DWeave(layerMode = "all"){
         const rawBrush = parseInt($("brushIntensity")?.value || 60, 10);
         if($("brushValDisplay")) $("brushValDisplay").textContent = rawBrush + "%";
 
-        const warpPositions = []; let endIndex = 0; let dentIndex = 0;
-        while(endIndex < realWarpLength && dentIndex < dentsRequired){
-            const requestedEnds = Math.max(0, parseInt(dentArr[dentIndex % dentArr.length]) || 0);
-            const x = left + dentIndex * dentWidthPx;
-            if(requestedEnds === 0) {
-                warpPositions.push({ colIndex: -1, x, w: dentWidthPx, isEmpty: true });
-            } else {
-                const actualEnds = Math.min(requestedEnds, realWarpLength - endIndex);
-                const baseYarnW = dentWidthPx / Math.max(1, actualEnds);
-                for(let e = 0; e < actualEnds; e++) {
-                    let info = warpYarnInfos[endIndex % warpYarnInfos.length] || { thicknessMultiplier: 1.0 };
-                    let isThickSeer = Boolean(seerMap[endIndex % seerMap.length]);
-                    warpPositions.push({ colIndex: endIndex, x: x + e * baseYarnW, w: baseYarnW, baseW: baseYarnW, isEmpty: false, isSeer: isThickSeer, thicknessMultiplier: info.thicknessMultiplier });
-                    endIndex++;
-                }
-            }
-            dentIndex++;
-        }
+        const dentBuilt = w3dBuildDentingPositions(
+            realWarpLength, dentArr, drawArr, ddSrc.warpEndPlan,
+            drawW, left, warpYarnInfos, seerMap
+        );
+        const warpPositions = dentBuilt.warpPositions;
+        dentsRequired = dentBuilt.dentsRequired;
 
         // For each separated cloth, retain the original beam-specific end order,
         // colour, yarn information and weave index, but repack only that beam's
@@ -2841,8 +3296,8 @@ function draw3DWeave(layerMode = "all"){
         if(weavePatterns.custom && weavePatterns.custom.length) mRows = weavePatterns.custom.length;
         else if(weavePatterns[type]) mRows = weavePatterns[type].length;
         
-        let storedFormula = activeDesignObj?.pickPattern || "";
-        const pickSeq = getSimulationPicks(mRows, storedFormula);
+        let storedFormula = ddSrc.pickFormula || activeDesignObj?.pickPattern || "";
+        const pickSeq = getSimulationPicks(mRows, storedFormula, realWeftLength);
 
         const viewCenterX = W / 2;
         const viewCenterY = H / 2;
@@ -2868,6 +3323,24 @@ function draw3DWeave(layerMode = "all"){
         // In Single Cloth View, compose the two real cloth layers at the same
         // fabric area: bottom first with low opacity, then top as the clear,
         // dominant surface. Each layer uses its own pick and warp indices.
+        // Single Cloth View face columns (one per top end, partner = bottom end)
+        // and the bottom pick that pairs with each top pick.
+        let faceCols = null, bottomPickAt = null;
+        if(isCombinedDouble){
+            const inLayer = (wp, l) => hasBeamAssignments
+                ? warpBeamMap[wp.colIndex] === l
+                : (wp.colIndex % 2) === (l === "top" ? 0 : 1);
+            const realEnds = warpPositions.filter(wp => !wp.isEmpty && wp.colIndex >= 0);
+            const topList = realEnds.filter(wp => inLayer(wp, "top"));
+            const botList = realEnds.filter(wp => inLayer(wp, "bottom"));
+            const faceW = drawW / Math.max(1, topList.length);
+            faceCols = topList.map((wp, i) => ({ ...wp, x: left + i * faceW, w: faceW, baseW: faceW, partner: botList[i] || null }));
+            bottomPickAt = [];
+            for(let rr = 0; rr < realWeftLength; rr++){
+                if((weftLayerMap[rr] || (rr % 2 === 0 ? "top" : "bottom")) === "bottom") bottomPickAt[weftLayerRowMap[rr]] = rr;
+            }
+        }
+
         const combinedRows = isCombinedDouble
             ? Array.from({length: realWeftLength}, (_, r) => r).sort((a, b) => {
                 const la = weftLayerMap[a] || (a % 2 === 0 ? "top" : "bottom");
@@ -2882,6 +3355,7 @@ function draw3DWeave(layerMode = "all"){
             const rowLayer = weftLayerMap[r] || (r % 2 === 0 ? "top" : "bottom");
             if(renderKey === "top" && rowLayer !== "top") continue;
             if(renderKey === "bottom" && rowLayer !== "bottom") continue;
+            if(isCombinedDouble && rowLayer === "bottom") continue; // bottom picks are resolved with their top pick
 
             const layerRow = (isSeparateLayer || isCombinedDouble) ? weftLayerRowMap[r] : r;
             const layerPickCount = rowLayer === "bottom" ? bottomPicks : topPicks;
@@ -2896,17 +3370,11 @@ function draw3DWeave(layerMode = "all"){
             // enough opacity to retain its colour, then draw the top cloth
             // stronger but semi-transparent so the lower weave remains visible.
             // Separate 2-Layer View is unchanged.
-            ctx.globalAlpha = isCombinedDouble ? (rowLayer === "bottom" ? 0.82 : 0.62) : 1;
-            const rowWarpPositions = isCombinedDouble
-                ? (() => {
-                    const selected = hasBeamAssignments
-                        ? warpPositions.filter(wp => !wp.isEmpty && wp.colIndex >= 0 && warpBeamMap[wp.colIndex] === rowLayer)
-                        : warpPositions.filter(wp => !wp.isEmpty && wp.colIndex >= 0 &&
-                            (wp.colIndex % 2) === (rowLayer === "top" ? 0 : 1));
-                    const width = drawW / Math.max(1, selected.length);
-                    return selected.map((wp, index) => ({...wp, layerColIndex:index, x:left + index * width, w:width, baseW:width}));
-                })()
-                : layerWarpPositions;
+            ctx.globalAlpha = 1;
+            // Combined double-cloth view must retain the real global end order
+            // (Top end 1, Bottom end 1, Top end 2, Bottom end 2). Do not stretch
+            // each layer across the whole width: that destroys 1x1 interleaving.
+            const rowWarpPositions = isCombinedDouble ? faceCols : layerWarpPositions;
 
             const weftColor = weft[r % weft.length];
             const flowIndex = (isSeparateLayer || isCombinedDouble) ? (layerRow + 1) : (realWeftLength - r);
@@ -2915,14 +3383,20 @@ function draw3DWeave(layerMode = "all"){
                 const wp = rowWarpPositions[wpIdx];
                 if(wp.isEmpty || wp.x + wp.w < visibleMinX || wp.x > visibleMaxX) continue;
 
-                const patternPickRow = isDoubleClothSimulation()
-                    ? weftLayerRowMap[r]
-                    : (isSeparateLayer ? layerRow : r);
-                const patternWarpCol = isDoubleClothSimulation()
-                    ? (warpLayerColMap[wp.colIndex] ?? wp.layerColIndex ?? wp.colIndex)
-                    : (isSeparateLayer ? wp.layerColIndex : wp.colIndex);
-                const up = isWarpUp(patternPickRow, patternWarpCol, type, drawArr, pickSeq);
-                const warpColor = warp[wp.colIndex % warp.length];
+                // Double Cloth: graph is read at the real interleaved pick/end
+                // position (T,B,T,B), so a top pick/end only meets top marks
+                // and a bottom pick/end only meets bottom marks.
+                const patternPickRow = isSeparateLayer ? layerRow : r;
+                const patternWarpCol = isSeparateLayer ? wp.layerColIndex : wp.colIndex;
+                const effectiveDrawArr = wp.frameNo ? [wp.frameNo] : drawArr;
+                let up = isWarpUp(patternPickRow, wp.frameNo ? 0 : patternWarpCol, type, effectiveDrawArr, pickSeq);
+                let faceEnd = wp, wcol = weftColor;
+                if(isCombinedDouble){
+                    const fr = w3dFaceResolve(r, bottomPickAt[layerRow], wp, wp.partner, type, drawArr, pickSeq);
+                    up = !!fr.end;
+                    if(fr.end) faceEnd = fr.end; else wcol = weft[fr.pick % weft.length];
+                }
+                const warpColor = warp[faceEnd.colIndex % warp.length];
                 const isThreadSeer = Boolean(wp.isSeer);
 
                 let curW = wp.w;
@@ -2959,12 +3433,12 @@ function draw3DWeave(layerMode = "all"){
                         ctx.fillRect(curX, y + rowHeight - edgeH, curW, edgeH);
                     }
                 } else {
-                    ctx.fillStyle = shadeFast(weftColor.r, weftColor.g, weftColor.b, 0.93);
+                    ctx.fillStyle = shadeFast(wcol.r, wcol.g, wcol.b, 0.93);
                     ctx.fillRect(curX, y, curW, rowHeight);
 
                     const hlH = Math.max(0.4, rowHeight * 0.40);
                     const hlY = y + (rowHeight - hlH) / 2;
-                    ctx.fillStyle = shadeFast(weftColor.r, weftColor.g, weftColor.b, 1.25);
+                    ctx.fillStyle = shadeFast(wcol.r, wcol.g, wcol.b, 1.25);
                     ctx.fillRect(curX, hlY, curW, hlH);
 
                     if(effectiveCellH >= 2.0) {
@@ -3151,6 +3625,10 @@ function openFullscreen() {
     scale = 1; pointX = 0; pointY = 0; panning = false; 
     drawFramePending.clear();
     updateRulerCalDisplay();
+    try {
+        const sel = document.getElementById("designSelect");
+        if (sel && sel.value) loadSelectedDesign();
+    } catch (e) {}
     setTimeout(() => { draw3DWeave(); }, 50); 
 }
 
@@ -3241,14 +3719,24 @@ if(fsContent) {
     }, {passive:false});
 }
 
-document.addEventListener("keydown", e => { if(e.key==="Escape" && $("fsModal")?.style.display==="fsModal") closeFullscreen(); });
+document.addEventListener("keydown", e => { if(e.key==="Escape" && $("fsModal")?.style.display==="flex") closeFullscreen(); });
 
-window.addEventListener("focus", () => {
-    let lastEdit = dbGet("w3d_last_edit_ts");
-    if (window._lastEditStamp !== lastEdit) {
-        window._lastEditStamp = lastEdit;
-        importFromFirebase(false);
-    }
+async function syncWeave3DFromEntryStores() {
+    try {
+        if (window.StorageDB && typeof window.StorageDB.reload === "function") {
+            await window.StorageDB.reload();
+        }
+        await importFromFirebase(false);
+        const select = document.getElementById("designSelect");
+        if (select && select.value) {
+            loadSelectedDesign();
+        }
+    } catch (e) { console.warn("Weave 3D sync refresh skipped:", e); }
+}
+
+window.addEventListener("focus", syncWeave3DFromEntryStores);
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncWeave3DFromEntryStores();
 });
 
 /* ================= SMART COLOR STUDIO LOGIC (60 TONES) ================= */
@@ -3603,7 +4091,7 @@ async function executePrintPdf() {
 
 async function executeRealA4Print(isPdfMode = false) {
     try {
-        let baseWarp = []; let w_idx = 1; let warpSeerMap = []; let baseWarpYarnInfo = [];
+        let baseWarp = []; let w_idx = 1; let warpSeerMap = []; let baseWarpYarnInfo = []; let baseWarpBeamMap = [];
         for(let w_idx of w3dExpandRows("warp", currentWarpCount)){
             const co = $("wC"+w_idx); const e = $("wE"+w_idx); const sInp = $("wSpan"+w_idx); const rInp = $("wRep"+w_idx);
             if(!co || !e){ w_idx++; continue; }
@@ -3642,14 +4130,39 @@ async function executeRealA4Print(isPdfMode = false) {
                 w_idx += span;
             } else {
                 if(n > 0){ 
+                    const beamLayer = w3dNormalizeBeamLayer(co.getAttribute("data-beam"));
                     for(let j = 0; j < n; j++){ 
                         baseWarp.push(rgbColor); 
                         warpSeerMap.push(isSeer); 
                         baseWarpYarnInfo.push(yInfo);
+                        baseWarpBeamMap.push(beamLayer);
                     } 
                 }
                 w_idx++;
             }
+        }
+        // Match the simulation's beam assignment and end order in print.
+        if(isDoubleClothSimulation() && baseWarp.length){
+            const hasExplicitLayer = baseWarpBeamMap.some(v => v === "top" || v === "bottom");
+            if(!hasExplicitLayer){
+                baseWarpBeamMap = baseWarpBeamMap.map((v,k) => k % 2 === 0 ? "top" : "bottom");
+            } else {
+                let topCount = baseWarpBeamMap.filter(v => v === "top").length;
+                let bottomCount = baseWarpBeamMap.filter(v => v === "bottom").length;
+                let tieLayer = "top";
+                baseWarpBeamMap = baseWarpBeamMap.map(v => {
+                    if(v === "top" || v === "bottom") return v;
+                    const layer = topCount < bottomCount ? "top" : (bottomCount < topCount ? "bottom" : tieLayer);
+                    if(topCount === bottomCount) tieLayer = tieLayer === "top" ? "bottom" : "top";
+                    if(layer === "top") topCount++; else bottomCount++;
+                    return layer;
+                });
+            }
+            const dcOrd = w3dDoubleClothOrder(baseWarpBeamMap);
+            baseWarp = dcOrd.map(k => baseWarp[k]);
+            warpSeerMap = dcOrd.map(k => warpSeerMap[k]);
+            baseWarpYarnInfo = dcOrd.map(k => baseWarpYarnInfo[k]);
+            baseWarpBeamMap = dcOrd.map(k => baseWarpBeamMap[k]);
         }
         
         let baseWeft = []; let baseWeftYarnInfo = []; let baseWeftLayerMap = []; let f_idx = 1;
@@ -3724,6 +4237,19 @@ async function executeRealA4Print(isPdfMode = false) {
 
         const realWarpLength = warp.length;
         const realWeftLength = weft.length;
+        const printDouble = isDoubleClothSimulation();
+        const printWeftLayerRowMap = new Array(realWeftLength);
+        const printWarpLayerColMap = new Array(realWarpLength);
+        const printLayerPickCounters = {top:0,bottom:0};
+        const printLayerWarpCounters = {top:0,bottom:0};
+        for(let i=0;i<realWeftLength;i++){
+            const layer = weftLayerMap[i] === "bottom" ? "bottom" : "top";
+            printWeftLayerRowMap[i] = printLayerPickCounters[layer]++;
+        }
+        for(let i=0;i<realWarpLength;i++){
+            const layer = baseWarpBeamMap[i] === "bottom" ? "bottom" : (baseWarpBeamMap[i] === "top" ? "top" : (i%2===0?"top":"bottom"));
+            printWarpLayerColMap[i] = printLayerWarpCounters[layer]++;
+        }
 
         let reed = parseFloat(activeDesignObj?.finishedReed || activeDesignObj?.reed || activeDesignObj?.reedCount);
         let pick = parseFloat(activeDesignObj?.pick || activeDesignObj?.onloomPick || activeDesignObj?.finishedPick || activeDesignObj?.finishPick || activeDesignObj?.weftPick || activeDesignObj?.pickCount);
@@ -3740,48 +4266,28 @@ async function executeRealA4Print(isPdfMode = false) {
         const printH = Math.round(physH_mm * px_per_mm);
         const RULER_px = Math.round(32 * printDpr);
 
-        let rawDent = $("dentingPatternInput")?.value || activeDesignObj?.dentingPatternFormula || activeDesignObj?.dentingPattern || "2";
-        let rawDraw = $("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
+        const ddSrc = w3dGetDentDrawSource(activeDesignObj ? designName(activeDesignObj) : "");
+        if (Array.isArray(ddSrc.customMatrix) && ddSrc.customMatrix.length > 0) {
+            weavePatterns.custom = JSON.parse(JSON.stringify(ddSrc.customMatrix));
+        }
+        let rawDent = ddSrc.dentFormula || $("dentingPatternInput")?.value || activeDesignObj?.dentingPatternFormula || activeDesignObj?.dentingPattern || "2";
+        let rawDraw = ddSrc.drawFormula || $("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
         let dentArr = expandPattern(rawDent); if(!dentArr.length) dentArr = [2];
         let drawArr = expandPattern(rawDraw); if(!drawArr.length) drawArr = [1,2,3,4];
 
-        let dentsRequired = 0; let endsRemaining = realWarpLength; let dIdx = 0;
-        while(endsRemaining > 0) {
-            const patternValue = Math.max(0, parseInt(dentArr[dIdx % dentArr.length]) || 0);
-            dentsRequired++;
-            if(patternValue > 0) { endsRemaining -= Math.min(patternValue, endsRemaining); }
-            dIdx++; if(dIdx > 50000) break;
-        }
-        if(dentsRequired <= 0) dentsRequired = realWarpLength;
-
-        const dentWidthPx = printW / Math.max(1, dentsRequired);
         const cellH = printH / Math.max(1, realWeftLength);
-
-        const warpPositions = []; let endIndex = 0; let dentIndex = 0;
-        while(endIndex < realWarpLength && dentIndex < dentsRequired){
-            const requestedEnds = Math.max(0, parseInt(dentArr[dentIndex % dentArr.length]) || 0);
-            const x = RULER_px + (dentIndex * dentWidthPx);
-            if(requestedEnds === 0) {
-                warpPositions.push({ colIndex: -1, x, w: dentWidthPx, isEmpty: true });
-            } else {
-                const actualEnds = Math.min(requestedEnds, realWarpLength - endIndex);
-                const baseYarnW = dentWidthPx / Math.max(1, actualEnds);
-                for(let e = 0; e < actualEnds; e++) {
-                    let info = warpYarnInfos[endIndex % warpYarnInfos.length] || { thicknessMultiplier: 1.0 };
-                    let isThickSeer = Boolean(seerMap[endIndex % seerMap.length]);
-                    warpPositions.push({ colIndex: endIndex, x: x + e * baseYarnW, w: baseYarnW, isEmpty: false, isSeer: isThickSeer });
-                    endIndex++;
-                }
-            }
-            dentIndex++;
-        }
+        const dentBuilt = w3dBuildDentingPositions(
+            realWarpLength, dentArr, drawArr, ddSrc.warpEndPlan,
+            printW, RULER_px, warpYarnInfos, seerMap
+        );
+        const warpPositions = dentBuilt.warpPositions;
 
         let type = $("weaveType")?.value || "custom";
         let mRows = 4;
         if(weavePatterns.custom && weavePatterns.custom.length) mRows = weavePatterns.custom.length;
         else if(weavePatterns[type]) mRows = weavePatterns[type].length;
-        let storedFormula = activeDesignObj?.pickPattern || "";
-        const pickSeq = getSimulationPicks(mRows, storedFormula);
+        let storedFormula = ddSrc.pickFormula || activeDesignObj?.pickPattern || "";
+        const pickSeq = getSimulationPicks(mRows, storedFormula, realWeftLength);
 
         const isSeerActive = $("fsSeerCheck")?.checked ?? false;
         const rawSeer = parseInt($("seerIntensity")?.value || 75, 10);
@@ -3796,17 +4302,53 @@ async function executeRealA4Print(isPdfMode = false) {
         pCtx.fillStyle = "#ffffff";
         pCtx.fillRect(0, 0, printCanvas.width, printCanvas.height);
 
-        for(let r = realWeftLength - 1; r >= 0; r--){
-            const y = printH - ((r + 1) * cellH);
+        const printRows = Array.from({length:realWeftLength},(_,r)=>r);
+        if(printDouble){
+            printRows.sort((a,b)=>{
+                const la = weftLayerMap[a] || (a%2===0?"top":"bottom");
+                const lb = weftLayerMap[b] || (b%2===0?"top":"bottom");
+                if(la !== lb) return la === "bottom" ? -1 : 1;
+                return printWeftLayerRowMap[b] - printWeftLayerRowMap[a];
+            });
+        } else printRows.reverse();
+        let facePrintCols = null, printBottomAt = null;
+        if(printDouble){
+            const pLayer = ci => (baseWarpBeamMap[ci % Math.max(1, baseWarpBeamMap.length)] || (ci % 2 === 0 ? "top" : "bottom"));
+            const realEnds = warpPositions.filter(wp => !wp.isEmpty && wp.colIndex >= 0);
+            const topList = realEnds.filter(wp => pLayer(wp.colIndex) === "top");
+            const botList = realEnds.filter(wp => pLayer(wp.colIndex) === "bottom");
+            const faceW = printW / Math.max(1, topList.length);
+            facePrintCols = topList.map((wp, i) => ({ ...wp, x: RULER_px + i * faceW, w: faceW, partner: botList[i] || null }));
+            printBottomAt = [];
+            for(let rr = 0; rr < realWeftLength; rr++){
+                if((weftLayerMap[rr] || (rr % 2 === 0 ? "top" : "bottom")) === "bottom") printBottomAt[printWeftLayerRowMap[rr]] = rr;
+            }
+        }
+        for(const r of printRows){
+            if(printDouble && (weftLayerMap[r] || (r % 2 === 0 ? "top" : "bottom")) === "bottom") continue;
+            const y = printDouble
+                ? printH - ((printWeftLayerRowMap[r] + 1) * (printH / Math.max(1, printLayerPickCounters[weftLayerMap[r] || "top"])))
+                : printH - ((r + 1) * cellH);
+            const rowLayer = weftLayerMap[r] || (r%2===0?"top":"bottom");
+            const rowHeight = printDouble ? printH / Math.max(1, printLayerPickCounters[rowLayer]) : cellH;
             const weftColor = weft[r % weft.length];
-            const flowIndex = realWeftLength - r;
+            const flowIndex = printDouble ? printWeftLayerRowMap[r] + 1 : realWeftLength - r;
 
-            for(let wpIdx = 0; wpIdx < warpPositions.length; wpIdx++){
-                const wp = warpPositions[wpIdx];
+            const printCols = printDouble ? facePrintCols : warpPositions;
+            for(let wpIdx = 0; wpIdx < printCols.length; wpIdx++){
+                const wp = printCols[wpIdx];
                 if(wp.isEmpty) continue;
 
-                const up = isWarpUp(r, wp.colIndex, type, drawArr, pickSeq);
-                const warpColor = warp[wp.colIndex % warp.length];
+                let up, faceEnd = wp, wcol = weftColor;
+                if(printDouble){
+                    const fr = w3dFaceResolve(r, printBottomAt[printWeftLayerRowMap[r]], wp, wp.partner, type, drawArr, pickSeq);
+                    up = !!fr.end;
+                    if(fr.end) faceEnd = fr.end; else wcol = weft[fr.pick % weft.length];
+                } else {
+                    const effDraw = wp.frameNo ? [wp.frameNo] : drawArr;
+                    up = isWarpUp(r, wp.frameNo ? 0 : wp.colIndex, type, effDraw, pickSeq);
+                }
+                const warpColor = warp[faceEnd.colIndex % warp.length];
                 const isThreadSeer = Boolean(wp.isSeer);
 
                 let curW = wp.w;
@@ -3823,45 +4365,45 @@ async function executeRealA4Print(isPdfMode = false) {
 
                 if(up) {
                     pCtx.fillStyle = shadeFast(warpColor.r, warpColor.g, warpColor.b, 0.93 * puckerShade);
-                    pCtx.fillRect(curX, y, curW, cellH);
+                    pCtx.fillRect(curX, y, curW, rowHeight);
 
                     const hlW = Math.max(0.4, curW * 0.40);
                     const hlX = curX + (curW - hlW) / 2;
                     pCtx.fillStyle = shadeFast(warpColor.r, warpColor.g, warpColor.b, 1.25 * puckerShade);
-                    pCtx.fillRect(hlX, y, hlW, cellH);
+                    pCtx.fillRect(hlX, y, hlW, rowHeight);
 
                     if(curW >= 2.0) {
                         pCtx.fillStyle = "rgba(0, 0, 0, 0.28)";
                         const edgeW = Math.max(0.3, curW * 0.12);
-                        pCtx.fillRect(curX, y, edgeW, cellH);
-                        pCtx.fillRect(curX + curW - edgeW, y, edgeW, cellH);
+                        pCtx.fillRect(curX, y, edgeW, rowHeight);
+                        pCtx.fillRect(curX + curW - edgeW, y, edgeW, rowHeight);
                     }
-                    if(cellH >= 2.0) {
+                    if(rowHeight >= 2.0) {
                         pCtx.fillStyle = "rgba(0, 0, 0, 0.25)";
-                        const edgeH = Math.max(0.3, cellH * 0.12);
+                        const edgeH = Math.max(0.3, rowHeight * 0.12);
                         pCtx.fillRect(curX, y, curW, edgeH);
-                        pCtx.fillRect(curX, y + cellH - edgeH, curW, edgeH);
+                        pCtx.fillRect(curX, y + rowHeight - edgeH, curW, edgeH);
                     }
                 } else {
-                    pCtx.fillStyle = shadeFast(weftColor.r, weftColor.g, weftColor.b, 0.93);
-                    pCtx.fillRect(curX, y, curW, cellH);
+                    pCtx.fillStyle = shadeFast(wcol.r, wcol.g, wcol.b, 0.93);
+                    pCtx.fillRect(curX, y, curW, rowHeight);
 
-                    const hlH = Math.max(0.4, cellH * 0.40);
-                    const hlY = y + (cellH - hlH) / 2;
-                    pCtx.fillStyle = shadeFast(weftColor.r, weftColor.g, weftColor.b, 1.25);
+                    const hlH = Math.max(0.4, rowHeight * 0.40);
+                    const hlY = y + (rowHeight - hlH) / 2;
+                    pCtx.fillStyle = shadeFast(wcol.r, wcol.g, wcol.b, 1.25);
                     pCtx.fillRect(curX, hlY, curW, hlH);
 
-                    if(cellH >= 2.0) {
+                    if(rowHeight >= 2.0) {
                         pCtx.fillStyle = "rgba(0, 0, 0, 0.28)";
-                        const edgeH = Math.max(0.3, cellH * 0.12);
+                        const edgeH = Math.max(0.3, rowHeight * 0.12);
                         pCtx.fillRect(curX, y, curW, edgeH);
-                        pCtx.fillRect(curX, y + cellH - edgeH, curW, edgeH);
+                        pCtx.fillRect(curX, y + rowHeight - edgeH, curW, edgeH);
                     }
                     if(curW >= 2.0) {
                         pCtx.fillStyle = "rgba(0, 0, 0, 0.25)";
                         const edgeW = Math.max(0.3, curW * 0.12);
                         pCtx.fillRect(curX, y, curW, edgeW);
-                        pCtx.fillRect(curX + curW - edgeW, y, edgeW, cellH);
+                        pCtx.fillRect(curX + curW - edgeW, y, edgeW, rowHeight);
                     }
                 }
             }
@@ -4106,19 +4648,30 @@ function buildWarpTable(lines) {
         let assignedDraw = "-";
 
         if (amt > 0) {
-            const g = tc % L;
-            let shiftedBase = [];
-            for(let k=0; k<L; k++) shiftedBase.push(drawArr[(g + k) % L]);
-            let repeats = Math.floor(amt / L);
-            let remainder = amt % L;
-            let remArr = [];
-            for(let k=0; k<remainder; k++) remArr.push(drawArr[(g + repeats * L + k) % L]);
+            // Double-cloth Design Print must follow the Warp Entry beam assignment.
+            // For a 4-frame 1x1 double-cloth drawing: Top Beam uses frames 1,3;
+            // Ground/Bottom Beam uses frames 2,4. Do not print 1,2,3,4
+            // sequentially across a top-only or bottom-only yarn row.
+            const beamLayer = w3dNormalizeBeamLayer(l.beam || "");
+            let rowDrawArr = drawArr.slice();
+            if (isDoubleClothSimulation() && (beamLayer === "top" || beamLayer === "bottom")) {
+                const layerFrames = drawArr.filter(frame => {
+                    const frameNo = parseInt(frame, 10);
+                    return Number.isFinite(frameNo) && (beamLayer === "top" ? frameNo % 2 === 1 : frameNo % 2 === 0);
+                });
+                if (layerFrames.length) rowDrawArr = layerFrames;
+            }
+            const rowL = rowDrawArr.length || 1;
+            const rowPattern = rowDrawArr.length ? rowDrawArr : drawArr;
+            const repeats = Math.floor(amt / rowL);
+            const remainder = amt % rowL;
+            const remArr = rowPattern.slice(0, remainder);
             if (repeats >= 2) {
-                assignedDraw = `(${shiftedBase.join(",")})×${repeats}`;
+                assignedDraw = `(${rowPattern.join(",")})×${repeats}`;
                 if (remainder > 0) assignedDraw += "," + remArr.join(",");
             } else {
-                let seq = [];
-                for(let k=0; k<amt; k++) seq.push(drawArr[(g + k) % L]);
+                const seq = [];
+                for(let k=0; k<amt; k++) seq.push(rowPattern[k % rowL]);
                 assignedDraw = seq.join(",");
             }
             tc += amt;
