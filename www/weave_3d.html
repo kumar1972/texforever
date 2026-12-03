@@ -4771,19 +4771,19 @@ function buildDoubleClothInterleavedWeftRows(lines) {
         if (b < bottomPicks.length) interleaved.push(bottomPicks[b++]);
     }
 
-    // Group consecutive identical picks so identical adjacent picks display cleanly with their count
-    const grouped = [];
+    // First group consecutive identical picks (for single-cloth runs if any)
+    const rawRows = [];
     for (const item of interleaved) {
         const l = item.line;
         const rawCol = l.colourName || l.origName || "";
         const pureColorName = cleanBaseColorName(rawCol);
         const hex = l.hex || l.color || colorName(l.colourName || l.origName);
         const tag = l.shadeTag || "";
-        const last = grouped[grouped.length - 1];
+        const last = rawRows[rawRows.length - 1];
         if (last && last.pureColorName === pureColorName && last.hex === hex && last.shadeTag === tag && last.layer === item.layer) {
             last.picks += 1;
         } else {
-            grouped.push({
+            rawRows.push({
                 colourName: l.colourName,
                 origName: l.origName,
                 pureColorName,
@@ -4794,35 +4794,92 @@ function buildDoubleClothInterleavedWeftRows(lines) {
             });
         }
     }
-    return grouped;
+
+    // Detect repeating 2-row sets (Top pick 1, Bottom pick 1 repeating) -> compress into 1 set with bracket!
+    const samePickRow = (a, b) => a && b &&
+        a.pureColorName === b.pureColorName &&
+        a.hex === b.hex &&
+        a.shadeTag === b.shadeTag &&
+        a.layer === b.layer &&
+        a.picks === b.picks;
+
+    const rows = [];
+    const setRanges = [];
+    let idx = 0;
+    while (idx < rawRows.length) {
+        if (idx + 3 < rawRows.length &&
+            samePickRow(rawRows[idx], rawRows[idx + 2]) &&
+            samePickRow(rawRows[idx + 1], rawRows[idx + 3])) {
+            let rep = 2;
+            while (idx + (rep + 1) * 2 <= rawRows.length &&
+                   samePickRow(rawRows[idx], rawRows[idx + rep * 2]) &&
+                   samePickRow(rawRows[idx + 1], rawRows[idx + rep * 2 + 1])) {
+                rep++;
+            }
+            const startRow = rows.length + 1;
+            rows.push(rawRows[idx], rawRows[idx + 1]);
+            const endRow = rows.length;
+            setRanges.push({ start: startRow, end: endRow, set: rep });
+            idx += rep * 2;
+        } else {
+            rows.push(rawRows[idx]);
+            idx++;
+        }
+    }
+
+    return { rows, setRanges };
 }
 
 function buildWeftTable(lines) {
     if(!lines || !lines.length) return "<div style='font-size:8px;text-align:center;padding:5px;border:1px solid #ccc;'>No Yarns</div>";
 
     if (isDoubleClothSimulation()) {
-        const groupedLines = buildDoubleClothInterleavedWeftRows(lines);
+        const { rows: groupedLines, setRanges } = buildDoubleClothInterleavedWeftRows(lines);
+        const bracketCell = (node, rows, total) => `<td rowspan="${rows}" style="position:relative;vertical-align:middle;text-align:left;white-space:nowrap;font-weight:700;font-size:9px;color:#111827;padding:0 4px 0 0;">`
+            + `<div style="position:absolute;left:3px;top:3px;bottom:3px;width:6px;border:1.5px solid #4A7C59;border-left:none;border-radius:0 6px 6px 0;"></div>`
+            + `<div style="position:absolute;left:9px;top:50%;width:4px;border-top:1.5px solid #4A7C59;"></div>`
+            + `<div style="margin-left:17px;">X ${node.set} = <span style="color:#D97706;">${total}</span></div></td>`;
+
         let h = `<table class="yarn-table">
             <thead>
                 <tr>
                     <th width="8%">#</th>
                     <th width="10%">Col</th>
                     <th style="text-align:left; padding-left:6px;">Colour Name</th>
-                    <th width="16%">Cloth</th>
-                    <th width="14%">Picks</th>
+                    <th width="18%">Cloth</th>
+                    <th width="12%">Picks</th>
+                    <th width="16%">Set</th>
                 </tr>
             </thead>
             <tbody>`;
 
+        let skipUntil = 0;
         groupedLines.forEach((l, idx) => {
+            const rowNum = idx + 1;
             const cleanName = getLocalizedColorName(l.pureColorName) || l.pureColorName || "Custom";
             const clothLabel = l.layer === "bottom" ? "Bottom Pick (கீழ்த்துணி)" : "Top Pick (மேல்துணி)";
+
+            let setCellHTML = "";
+            if (rowNum > skipUntil) {
+                const nd = setRanges.find(n => n.start === rowNum);
+                if (nd) {
+                    skipUntil = nd.end;
+                    const spanRows = nd.end - nd.start + 1;
+                    let sum = 0;
+                    for (let k = nd.start - 1; k < nd.end; k++) sum += (parseInt(groupedLines[k]?.picks) || 0);
+                    setCellHTML = bracketCell(nd, spanRows, sum * nd.set);
+                } else {
+                    setCellHTML = `<td style="font-size:10px; color:#9caea4; vertical-align:middle;">-</td>`;
+                }
+            }
+
             h += `<tr>
-                <td>${idx + 1}</td>
+                <td>${rowNum}</td>
                 <td><div class="color-swatch" style="background:${l.hex};"></div></td>
                 <td style="text-align:left; padding-left:6px; padding-right:4px; font-weight:800; line-height:1.2; color:#111827 !important;">${cleanName}${printShadeTag(l.shadeTag)}</td>
                 <td style="font-size:9px; font-weight:700; color:#374151;">${clothLabel}</td>
                 <td style="font-weight:950; font-size:10px;">${l.picks}</td>
+                ${setCellHTML}
             </tr>`;
         });
 
