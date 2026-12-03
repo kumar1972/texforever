@@ -4594,6 +4594,46 @@ function printShadeTag(tag) {
     return ` <span style="background:#2563eb;color:#fff;padding:1px 4px;border-radius:3px;font-size:9px;margin-left:4px;">${escapeColourText(tag)}</span>`;
 }
 
+function formatDrawingOrderSlice(sliceArr) {
+    if (!sliceArr || !sliceArr.length) return "-";
+    // Compress repeating chunks of identical sub-sequences (e.g. (1,2,1,3,4,3)×27)
+    // while keeping the exact sequential thread order intact.
+    const n = sliceArr.length;
+    const out = [];
+    let i = 0;
+    while (i < n) {
+        let bestLen = 0;
+        let bestCount = 0;
+        const maxPatLen = Math.min(24, Math.floor((n - i) / 2));
+        for (let patLen = 2; patLen <= maxPatLen; patLen++) {
+            let count = 1;
+            while (i + (count + 1) * patLen <= n) {
+                let match = true;
+                for (let k = 0; k < patLen; k++) {
+                    if (sliceArr[i + count * patLen + k] !== sliceArr[i + k]) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (!match) break;
+                count++;
+            }
+            if (count >= 2 && (patLen * count) > (bestLen * bestCount)) {
+                bestLen = patLen;
+                bestCount = count;
+            }
+        }
+        if (bestCount >= 2) {
+            out.push(`(${sliceArr.slice(i, i + bestLen).join(",")})×${bestCount}`);
+            i += bestLen * bestCount;
+        } else {
+            out.push(String(sliceArr[i]));
+            i++;
+        }
+    }
+    return out.join(",");
+}
+
 function buildWarpTable(lines) {
     if(!lines || !lines.length) return "<div style='font-size:8px;text-align:center;padding:5px;border:1px solid #ccc;'>No Yarns</div>";
 
@@ -4634,11 +4674,12 @@ function buildWarpTable(lines) {
         </thead>
         <tbody>`;
 
-    let rawDraw = document.getElementById("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
+    const ddSrc = w3dGetDentDrawSource(activeDesignObj ? designName(activeDesignObj) : "");
+    let rawDraw = ddSrc.drawFormula || document.getElementById("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
     let drawArr = expandPattern(rawDraw);
     if (!drawArr || drawArr.length === 0) drawArr = [1,2,3,4];
-    let L = drawArr.length;
-    let tc = 0;                       // running thread count (drawing order position)
+    const L = drawArr.length;
+    let tc = 0;                       // running thread count (exact position in Drawing/Frame Order)
     const tcAtStart = {};
     const skip = Array(levels).fill(0);
 
@@ -4652,32 +4693,11 @@ function buildWarpTable(lines) {
         let assignedDraw = "-";
 
         if (amt > 0) {
-            // Double-cloth Design Print must follow the Warp Entry beam assignment.
-            // For a 4-frame 1x1 double-cloth drawing: Top Beam uses frames 1,3;
-            // Ground/Bottom Beam uses frames 2,4. Do not print 1,2,3,4
-            // sequentially across a top-only or bottom-only yarn row.
-            const beamLayer = w3dNormalizeBeamLayer(l.beam || "");
-            let rowDrawArr = drawArr.slice();
-            if (isDoubleClothSimulation() && (beamLayer === "top" || beamLayer === "bottom")) {
-                const layerFrames = drawArr.filter(frame => {
-                    const frameNo = parseInt(frame, 10);
-                    return Number.isFinite(frameNo) && (beamLayer === "top" ? frameNo % 2 === 1 : frameNo % 2 === 0);
-                });
-                if (layerFrames.length) rowDrawArr = layerFrames;
+            const seq = [];
+            for (let k = 0; k < amt; k++) {
+                seq.push(drawArr[(tc + k) % L]);
             }
-            const rowL = rowDrawArr.length || 1;
-            const rowPattern = rowDrawArr.length ? rowDrawArr : drawArr;
-            const repeats = Math.floor(amt / rowL);
-            const remainder = amt % rowL;
-            const remArr = rowPattern.slice(0, remainder);
-            if (repeats >= 2) {
-                assignedDraw = `(${rowPattern.join(",")})×${repeats}`;
-                if (remainder > 0) assignedDraw += "," + remArr.join(",");
-            } else {
-                const seq = [];
-                for(let k=0; k<amt; k++) seq.push(rowPattern[k % rowL]);
-                assignedDraw = seq.join(",");
-            }
+            assignedDraw = formatDrawingOrderSlice(seq);
             tc += amt;
         }
 
@@ -4902,12 +4922,20 @@ function buildDesignPrintContent(mode = "warp") {
 
     let planTableHTML = isWeft ? buildWeftTable(data.weftLines) : buildWarpTable(data.warpLines);
     let sheetSubTitle = isWeft
-        ? (isDoubleClothSimulation() ? "WEFTING PLAN (TOP 1 PICK / BOTTOM 1 PICK) • WEAVE GRAPH" : "WEFTING PLAN • WEAVE GRAPH")
+        ? (isDoubleClothSimulation() ? "WEFTING PLAN (TOP 1 PICK / BOTTOM 1 PICK)" : "WEFTING PLAN")
         : "WARPING PLAN • DRAWING ORDER • WEAVE GRAPH";
     let sectionTitle = isWeft ? "🪢 WEFTING PLAN" : "🧵 WARPING & DRAWING PLAN";
     let sectionCode = isWeft
         ? (isDoubleClothSimulation() ? "TOP 1 PICK / BOTTOM 1 PICK" : "WEFT SEQUENCE")
         : "WARP SEQUENCE";
+    let graphSectionHTML = isWeft ? "" : `
+            <div class="print-col">
+                <div class="print-section-title">
+                    <span>📊 WEAVE GRAPH</span>
+                    <span class="section-code">${m.length} × ${m[0].length} REPEAT</span>
+                </div>
+                <div class="print-graph-wrap" style="margin-bottom:15px; display:flex; justify-content:center;">${buildPrintGraph(m, pickStr)}</div>
+            </div>`;
 
     return `
         <style>
@@ -4935,15 +4963,7 @@ function buildDesignPrintContent(mode = "warp") {
                 </div>
                 ${planTableHTML}
             </div>
-            
-            <div class="print-col">
-                <div class="print-section-title">
-                    <span>📊 WEAVE GRAPH</span>
-                    <span class="section-code">${m.length} × ${m[0].length} REPEAT</span>
-                </div>
-                <div class="print-graph-wrap" style="margin-bottom:15px; display:flex; justify-content:center;">${buildPrintGraph(m, pickStr)}</div>
-                
-           </div>
+            ${graphSectionHTML}
         </div>
 
         <div class="print-footer" style="display:flex; justify-content:space-between; margin-top:20px; padding-top:10px; border-top:1px solid #e2e8f0; font-size:8px; color:#9ca3af; font-weight:600;">
