@@ -199,7 +199,11 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
     body{background:#fff !important;color:#000 !important;padding:0 !important;}
     .container, .header, .action-bar, .denting-tabs, .pm-form-box{display:none !important;}
     body.printing-graph #printModalBox{display:flex !important;position:static !important;background:#fff !important;padding:0 !important;}
-    .print-sheet{box-shadow:none !important;max-width:100% !important;}
+    html,body{height:auto !important;min-height:0 !important;overflow:visible !important;display:block !important;}
+    body.printing-graph #printModalBox{align-items:flex-start !important;height:auto !important;overflow:visible !important;}
+    .print-sheet{box-shadow:none !important;max-width:100% !important;max-height:none !important;height:auto !important;overflow:visible !important;padding:0 !important;}
+    #printTableContainer, #printTableContainer > div{overflow:visible !important;}
+    #printTableContainer tr{page-break-inside:avoid;break-inside:avoid;}
     .print-hide{display:none !important;}
 }
 </style>
@@ -1902,24 +1906,54 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         let m = weavePatterns.custom;
         if(!m || !m.length) return;
         
-        let html = '<div style="overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:6px;"><table style="border-collapse:collapse;margin:0 auto;text-align:center;color:#000;background:#fff;">';
+        let html = '';
         
-        for(let r=0; r<m.length; r++) { 
-            let rowNum = m.length - r;
-            html += `<tr><td style="padding:5px;font-weight:bold">${rowNum}</td>`; 
-            
-            for(let c=0; c<m[r].length; c++) {
-                let borderStyle = `border:1px solid #000;`;
-                html += `<td style="width:30px;height:30px;${borderStyle};font-size:20px;font-weight:bold">${m[r][c]?"×":""}</td>`; 
+        // Smallest repeating row block (period) - print only one repeat
+        let n = m.length, period = n;
+        for(let p=1; p<=Math.floor(n/2); p++) {
+            if(n % p !== 0) continue;
+            let ok = true;
+            for(let r=0; r+p<n && ok; r++) {
+                if(m[r].length !== m[r+p].length) { ok = false; break; }
+                for(let c=0; c<m[r].length; c++) {
+                    if(!!m[r][c] !== !!m[r+p][c]) { ok = false; break; }
+                }
             }
-            html+="</tr>"; 
+            if(ok) { period = p; break; }
         }
-        
-        html+="<tr><td></td>"; 
-        for(let c=1; c<=m[0].length; c++) html += `<td style="padding:6px;font-weight:bold">${c}</td>`; 
-        html+="</tr>";
+        let startRow = n - period;
 
-        html+="</table></div>";
+        // Equal sections, 2 side by side per A4 page (up to 120 picks per page)
+        let L = n - startRow;
+        let parts = L >= 8 ? 2 * Math.ceil(L / 120) : 1;
+        let per = Math.ceil(L / parts);
+        let cellH = Math.max(12, Math.min(40, Math.floor(980 / (per + 3))));
+        let fontPx = Math.round(cellH * 0.7);
+        let cellW = Math.max(8, Math.min(30, Math.floor(570 / (2 * m[0].length))));
+        for(let k=0; k<parts; k++) {
+            if(k % 2 === 0) {
+                let pageBreak = (k + 2 < parts) ? 'page-break-after:always;break-after:page;' : '';
+                html += `<div style="display:flex;gap:50px;align-items:flex-start;justify-content:center;width:100%;margin-bottom:10px;${pageBreak}">`;
+            }
+            // Left to right: rows 1-60, 61-120 ... (row 1 at the bottom of each section)
+            let r0 = n - Math.min((k+1)*per, L), r1 = n - k*per;
+            html += `<div style="flex:0 0 auto;"><table style="border-collapse:collapse;width:${30 + cellW*m[0].length}px;table-layout:fixed;text-align:center;color:#000;background:#fff;"><colgroup><col style="width:30px">`;
+            for(let c=0; c<m[0].length; c++) html += `<col style="width:${cellW}px">`;
+            html += '</colgroup>';
+            for(let r=r0; r<r1; r++) { 
+                let rowNum = m.length - r;
+                html += `<tr><td style="padding:0 2px;font-weight:900;font-size:${Math.round(fontPx*0.8)}px;line-height:1">${rowNum}</td>`; 
+                for(let c=0; c<m[r].length; c++) {
+                    html += `<td style="height:${cellH}px;border:1.5px solid #000;font-size:${fontPx}px;font-weight:900;line-height:1;padding:0">${m[r][c]?"×":""}</td>`; 
+                }
+                html+="</tr>"; 
+            }
+            html+="<tr><td></td>"; 
+            for(let c=1; c<=m[0].length; c++) html += `<td style="padding:3px 0;font-weight:900;font-size:${Math.round(fontPx*0.8)}px;line-height:1">${c}</td>`; 
+            html+="</tr></table></div>";
+            if(k % 2 === 1 || k === parts - 1) html += '</div>';
+        }
+        if(period < n) html += `<div style="text-align:center;margin-top:10px;font-weight:bold;color:#000;">Repeat × ${n/period} (Total ${n} rows)</div>`;
         
         document.getElementById("printTableContainer").innerHTML = html; 
         document.getElementById("printModalBox").style.display="flex"; 
