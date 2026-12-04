@@ -4848,34 +4848,54 @@ function buildDoubleClothInterleavedWeftRows(lines) {
         }
     }
 
-    // Detect repeating 2-row sets (Top pick 1, Bottom pick 1 repeating) -> bracket in Set column without altering rows
-    const samePickRow = (a, b) => a && b &&
-        a.pureColorName === b.pureColorName &&
-        a.hex === b.hex &&
-        a.shadeTag === b.shadeTag &&
-        a.layer === b.layer &&
-        a.picks === b.picks;
+// Detect repeating 2-row sets (Top pick 1, Bottom pick 1) -> bracket in Set column without altering rows
+const samePickRow = (a, b) => a && b &&
+    a.pureColorName === b.pureColorName &&
+    a.hex === b.hex &&
+    a.shadeTag === b.shadeTag &&
+    a.layer === b.layer &&
+    a.picks === b.picks;
 
-    const setRanges = [];
-    let idx = 0;
-    while (idx < rows.length) {
-        if (idx + 3 < rows.length &&
-            samePickRow(rows[idx], rows[idx + 2]) &&
-            samePickRow(rows[idx + 1], rows[idx + 3])) {
-            let rep = 2;
-            while (idx + (rep + 1) * 2 <= rows.length &&
-                   samePickRow(rows[idx], rows[idx + rep * 2]) &&
-                   samePickRow(rows[idx + 1], rows[idx + rep * 2 + 1])) {
-                rep++;
-            }
-            setRanges.push({ start: idx + 1, end: idx + rep * 2, set: rep });
-            idx += rep * 2;
-        } else {
-            idx++;
+// ஒரு set pair = ஒரு mel (Top) + ஒரு keel (Bottom). கலர் வேறா இருக்கலாம் (T code).
+const isMelKeelPair = (top, bottom) => top && bottom &&
+    top.layer !== bottom.layer;
+
+const collapsedRows = [];
+const setRanges = [];
+let idx = 0;
+
+while (idx < rows.length) {
+    if (idx + 3 < rows.length &&
+        isMelKeelPair(rows[idx], rows[idx + 1]) &&
+        samePickRow(rows[idx], rows[idx + 2]) &&
+        samePickRow(rows[idx + 1], rows[idx + 3])) {
+        let rep = 2;
+        while (idx + (rep + 1) * 2 <= rows.length &&
+               samePickRow(rows[idx], rows[idx + rep * 2]) &&
+               samePickRow(rows[idx + 1], rows[idx + rep * 2 + 1])) {
+            rep++;
         }
-    }
+        // 8 rows-க்குப் பதிலாக முதல் 2 rows (Top + Bottom) மட்டும் சேர்க்கவும்
+        collapsedRows.push(rows[idx], rows[idx + 1]);
 
-    return { rows, setRanges };
+        const start = collapsedRows.length - 1; // உ.ம்: 1
+        const end   = collapsedRows.length;     // உ.ம்: 2
+        setRanges.push({
+            start,
+            end,
+            set: rep,
+            rowspan: 2,                         // 2 rows மட்டும் மூடும்
+            label: `X ${rep} = ${rep * 2}`      // "X 4 = 8"
+        });
+        idx += rep * 2;
+    } else {
+        collapsedRows.push(rows[idx]);
+        idx++;
+    }
+}
+
+return { rows: collapsedRows, setRanges };
+  
 }
 
 function buildWeftTable(lines) {
@@ -4912,10 +4932,10 @@ function buildWeftTable(lines) {
                 const nd = setRanges.find(n => n.start === rowNum);
                 if (nd) {
                     skipUntil = nd.end;
-                    const spanRows = nd.end - nd.start + 1;
+                    const spanRows = nd.end - nd.start + 1; // 2 rows
                     let sum = 0;
                     for (let k = nd.start - 1; k < nd.end; k++) sum += (parseInt(groupedLines[k]?.picks) || 0);
-                    setCellHTML = bracketCell(nd, spanRows, sum);
+                    setCellHTML = bracketCell(nd, spanRows, sum * nd.set); // 2 * 4 = 8
                 } else {
                     setCellHTML = `<td style="font-size:10px; color:#9caea4; vertical-align:middle;">-</td>`;
                 }
@@ -5244,8 +5264,10 @@ function getPrintBracketMap(str, isCol=false) {
         if(match) {
             let top = Math.max(parseInt(match[1]), parseInt(match[2]));
             let bot = Math.min(parseInt(match[1]), parseInt(match[2]));
+            let repeat = parseInt(match[3]);
             let span = top - bot + 1;
-            let text = `× ${parseInt(match[3])} Set`;
+            let totalRows = span * repeat;
+            let text = `(Row ${bot}-${top}) × ${repeat} = ${totalRows}`;
             
             if(isCol) {
                 map[bot] = {span, text}; 
@@ -5306,6 +5328,7 @@ function buildPrintGraph(m, pickStr) {
     
     return html;
 }
+
 
 (function() {
     try {
