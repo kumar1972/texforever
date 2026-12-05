@@ -19,7 +19,7 @@
 // ============================================================
 // VERSION (Updated to v10 so Chrome detects changes)
 // ============================================================
-const CACHE_VERSION = "v22"; 
+const CACHE_VERSION = "v23"; 
 const CACHE_NAME = "texforever-erp-" + CACHE_VERSION;
 const APP_SHELL_CACHE = "texforever-shell-" + CACHE_VERSION;
 
@@ -27,6 +27,7 @@ const APP_SHELL_CACHE = "texforever-shell-" + CACHE_VERSION;
 // ALL ERP FILES
 // ============================================================
 const APP_SHELL = [
+    "./book.html",
     "./config.js",
     "./dashboard.html",
     "./denting_editor.html",

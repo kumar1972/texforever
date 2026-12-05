@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#030705">
+<title>BOOK</title>
+
+<!-- config.js (StorageDB / Supabase sync) and translator.js -->
+<script src="config.js" defer></script>
+<script src="translator.js" defer></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif}
+
+html,body{
+    width:100%;
+    height:100%;
+    background:#030e12;
+    color:#F8FAFC;
+    overflow:hidden;
+}
+
+/* ---------- FULL SCREEN ---------- */
+body{
+    height:100vh;
+    height:100dvh;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+}
+
+/* ---------- HEADER ---------- */
+.bk-header{
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:10px 12px;
+    border-radius:14px;
+    background:linear-gradient(135deg,#0c4a6e,#0369a1,#0ea5e9);
+    border:2px solid #38bdf8;
+    box-shadow:0 0 15px rgba(56,189,248,.4);
+}
+.bk-title{font-size:18px;font-weight:800;color:#e0f2fe;text-shadow:0 2px 4px rgba(0,0,0,.5)}
+.bk-head-btns{display:flex;gap:6px}
+.bk-mini{
+    border:1px solid rgba(255,255,255,.45);
+    background:rgba(0,0,0,.28);
+    color:#e0f2fe;
+    border-radius:10px;
+    padding:7px 10px;
+    font-size:12px;
+    font-weight:700;
+    cursor:pointer;
+}
+.bk-mini.danger{background:rgba(185,28,28,.55)}
+.bk-mini:disabled{opacity:.4}
+
+/* ---------- BOOK (fills the whole screen) ---------- */
+.book{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    border-radius:14px;
+    background:#1f2937;
+    box-shadow:0 10px 30px rgba(0,0,0,.6), 0 0 0 2px #38bdf8 inset;
+    overflow:hidden;
+}
+.spine{
+    width:20px;
+    flex:0 0 20px;
+    background:repeating-linear-gradient(180deg,#0c4a6e 0 18px,#075985 18px 36px);
+    border-right:2px solid #0ea5e9;
+}
+.page{
+    flex:1;
+    min-width:0;
+    padding:12px 12px 12px;
+    background:linear-gradient(180deg,#0b1d2a,#0a1620);
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+}
+.page-top{
+    flex:0 0 auto;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-size:13px;
+    color:#7dd3fc;
+    font-weight:700;
+}
+.mode-tag{
+    font-size:11px;
+    padding:3px 9px;
+    border-radius:20px;
+    background:rgba(34,197,94,.2);
+    border:1px solid #22c55e;
+    color:#bbf7d0;
+}
+.mode-tag.edit{background:rgba(245,158,11,.2);border-color:#f59e0b;color:#fde68a}
+
+label{font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:4px;display:block}
+
+.fld{
+    width:100%;
+    background:rgba(2,12,20,.85);
+    color:#f1f5f9;
+    border:1.5px solid #1e3a5f;
+    border-radius:10px;
+    padding:10px 12px;
+    font-size:15px;
+    outline:none;
+}
+.fld:focus{border-color:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.5)}
+.fld[readonly],.fld:disabled{
+    background:rgba(2,12,20,.45);
+    border-color:#16283b;
+    color:#e2e8f0;
+    opacity:1;
+    -webkit-text-fill-color:#e2e8f0;
+}
+select.fld option{background:#0b1d2a;color:#f1f5f9}
+
+.row-top{flex:0 0 auto;display:grid;grid-template-columns:1fr 1.7fr;gap:10px}
+
+/* Details : takes all remaining height, scrolls, NO length limit */
+.grow{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+textarea.fld{
+    flex:1 1 auto;
+    min-height:0;
+    resize:none;
+    overflow-y:auto;
+    line-height:1.7;
+    background:
+        repeating-linear-gradient(180deg,transparent 0 25.5px,rgba(14,165,233,.16) 25.5px 26.5px),
+        rgba(2,12,20,.6);
+    background-attachment:local;
+}
+
+/* ---------- BOTTOM NAV : Back (left) | Save (center) | Next (right) ---------- */
+.bk-nav{
+    flex:0 0 auto;
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:center;
+    gap:10px;
+}
+.nav-btn{
+    border:2px solid #38bdf8;
+    background:linear-gradient(135deg,#0c4a6e,#0369a1,#0ea5e9);
+    color:#e0f2fe;
+    border-radius:14px;
+    padding:13px 10px;
+    font-size:15px;
+    font-weight:800;
+    cursor:pointer;
+    box-shadow:0 0 12px rgba(56,189,248,.35);
+}
+.nav-btn:active{transform:scale(.96)}
+.nav-btn:disabled{opacity:.35;box-shadow:none}
+.nav-back{justify-self:start;min-width:96px}
+.nav-next{justify-self:end;min-width:96px}
+.nav-save{
+    background:linear-gradient(135deg,#064e3b,#0f766e,#059669);
+    border-color:#34d399;
+    box-shadow:0 0 14px rgba(52,211,153,.45);
+    min-width:110px;
+    color:#d1fae5;
+}
+.nav-save.dirty{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 22px rgba(251,191,36,.9)}}
+
+.bk-status{
+    flex:0 0 auto;
+    font-size:13px;
+    background:#000;
+    padding:6px 12px;
+    border-radius:10px;
+    color:#FCD34D;
+}
+.bk-status.err{color:#fca5a5}
+</style>
+</head>
+
+<body>
+
+<!-- ================= HEADER ================= -->
+<div class="bk-header">
+    <div class="bk-title">📒 BOOK</div>
+    <div class="bk-head-btns">
+        <button class="bk-mini" id="btnEdit" onclick="toggleEdit()">✏️ Edit</button>
+        <button class="bk-mini" id="btnNew" onclick="newPage()">➕ New</button>
+        <button class="bk-mini danger" id="btnDel" onclick="deletePage()">🗑️</button>
+    </div>
+</div>
+
+<!-- ================= BOOK ================= -->
+<div class="book">
+    <div class="spine"></div>
+
+    <div class="page">
+
+        <div class="page-top">
+            <span id="pageNo">Page 1 / 1</span>
+            <span class="mode-tag" id="modeTag">VIEW</span>
+        </div>
+
+        <div class="row-top">
+            <div>
+                <label for="fDate">Date</label>
+                <input class="fld" type="date" id="fDate">
+            </div>
+            <div>
+                <label for="fType">Type (Software File)</label>
+                <select class="fld" id="fType"></select>
+            </div>
+        </div>
+
+        <div class="grow">
+            <label for="fDetails">Details (Indha screen-ai eppadi use pannanum)</label>
+            <textarea class="fld" id="fDetails"
+                placeholder="Step 1: ...&#10;Step 2: ...&#10;Note: ..."></textarea>
+        </div>
+
+    </div>
+</div>
+
+<!-- ================= BACK | SAVE | NEXT ================= -->
+<div class="bk-nav">
+    <button class="nav-btn nav-back" id="btnBack" onclick="goPrev()">◀ Back</button>
+    <button class="nav-btn nav-save" id="btnSave" onclick="saveBook()">💾 Save</button>
+    <button class="nav-btn nav-next" id="btnNext" onclick="goNext()">Next ▶</button>
+</div>
+
+<div class="bk-status" id="bkStatus">● Loading...</div>
+
+<script>
+// @ts-nocheck
+/* =========================================================
+   BOOK - data key synced by config.js (erpCloudKeys) to
+   Supabase table erp_sync_data
+========================================================= */
+const BOOK_KEY = "book_data";
+const GENERAL  = "General";
+
+/* Fallback list = dashboard files. At start the page also reads
+   dashboard.html so any new dashboard tab appears automatically. */
+let fileList = [
+    ["design_master.html","Create / Edit Design Master Setup"],
+    ["Party_Orders.html","1 ~ PARTY ORDER Ledger"],
+    ["warp_entry.html","2 ~ WARP DESIGN Entry"],
+    ["weft_entry.html","2.1 ~ WEFT DESIGN Entry"],
+    ["kora_yarn.html","3 ~ KORA PURCHASE Entry"],
+    ["dyeing_issue.html","4 ~ DYEING ORDER Issue"],
+    ["dyeing_receive.html","4.1 ~ DYED COLOURS Receive"],
+    ["warping.html","5 ~ WARPING Program"],
+    ["weaving.html","6 ~ WEAVING Program"],
+    ["weaving_receive.html","6.1 ~ WEAVERS FABRICS Receive"],
+    ["washing.html","7 ~ WASHING Program"],
+    ["Despatch.html","8 ~ DESPATCH Program"],
+    ["report.html","9 ~ ALL Reports"],
+    ["yarn_calc.html","10 ~ YARN WIGHT Calculation"],
+    ["design_sheet_print.html","11 ~ DESIGN Sheet Print out"],
+    ["invoice.html","12 ~ INVOICE / BILL entry"],
+    ["design_list.html","13 ~ TOTAL Saved DESIGNS List"],
+    ["process_matrix.html","14 ~ Live MULTI-DESIGN Process Status"],
+    ["weave_3d.html","15 ~ 3D FABRIC Simulation / Preview"],
+    ["denting_editor.html","16 ~ ADVANCED Denting & Drawing Editor"],
+    ["purchased bill.html","17 ~ PURCHASED BILL"],
+    ["book.html","18 ~ BOOK"]
+];
+
+const QS    = new URLSearchParams(location.search);
+// Same role check the dashboard uses: only Admin can edit, everyone else is read-only
+const ROLE     = localStorage.getItem("erp_logged_role") || localStorage.getItem("user_role") || "Standard User";
+const IS_ADMIN = (ROLE === "Administrator" || ROLE === "Admin");
+const GUIDE    = QS.get("mode") === "guide" || !IS_ADMIN;   // read-only guide
+const JUMP  = QS.get("file") || "";           // optional: open the page of this file
+
+let pages   = [];
+let cur     = 0;
+let editing = false;
+let dirty   = false;
+
+const $ = id => document.getElementById(id);
+
+function today(){
+    const d = new Date();
+    return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function newId(){ return "bk_"+Date.now()+"_"+Math.floor(Math.random()*1000); }
+function setStatus(msg, err){
+    $("bkStatus").textContent = msg;
+    $("bkStatus").classList.toggle("err", !!err);
+}
+function cloudOn(){
+    return typeof window.isCloudSyncActive === "function" ? window.isCloudSyncActive() : true;
+}
+
+/* ---------- DROPDOWN (dashboard file names) ---------- */
+async function loadDashboardFiles(){
+    try{
+        const res = await fetch("dashboard.html", {cache:"no-store"});
+        if(!res.ok) return;
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        const out = [];
+        doc.querySelectorAll('button[onclick*="navigateToPage"]').forEach(b=>{
+            const m = (b.getAttribute("onclick")||"").match(/navigateToPage\(\s*['"]([^'"]+)['"]/);
+            if(!m) return;
+            const file  = m[1].split("?")[0];
+            const label = (b.textContent||"").replace(/\s+/g," ")
+                .replace(/^[^\w\u0B80-\u0BFF]+/,"").trim();
+            if(file && !out.some(o=>o[0]===file)) out.push([file,label]);
+        });
+        if(out.length) fileList = out;
+    }catch(e){ console.warn("dashboard.html read failed, using built-in list", e); }
+}
+
+function fillTypeSelect(selected){
+    const sel = $("fType");
+    let html = "";
+    fileList.forEach(f=>{
+        html += '<option value="'+esc(f[0])+'">'+esc(f[1]+" — "+f[0])+'</option>';
+    });
+    html += '<option value="'+GENERAL+'">General / Other</option>';
+    if(selected && selected !== GENERAL && !fileList.some(f=>f[0]===selected))
+        html += '<option value="'+esc(selected)+'">'+esc(selected)+'</option>';
+    sel.innerHTML = html;
+    sel.value = selected || GENERAL;
+}
+function esc(s){
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+/* first dashboard file that has no page yet */
+function nextFreeType(){
+    const used = new Set(pages.map(p=>p.type));
+    const f = fileList.find(x=>!used.has(x[0]));
+    return f ? f[0] : GENERAL;
+}
+function blankPage(){
+    return { id:newId(), date:today(), type:nextFreeType(), details:"", updated:Date.now() };
+}
+
+/* ---------- LOAD / SAVE ---------- */
+function loadBook(){
+    let data = [];
+    try{
+        data = typeof window.localLoad === "function"
+            ? window.localLoad(BOOK_KEY, [])
+            : JSON.parse(localStorage.getItem(BOOK_KEY) || "[]");
+        if(typeof data === "string") data = JSON.parse(data);
+    }catch(e){ console.warn("Book load error", e); data = []; }
+    if(!Array.isArray(data)) data = [];
+    pages = data.length ? data : [];
+    if(GUIDE){
+        // guide = only pages that have details
+        pages = pages.filter(p => (p.details||"").trim() !== "");
+        if(!pages.length) pages = [{ id:"empty", date:today(), type:GENERAL,
+            details:"Innum guide ezhudhapadala. Admin 18 ~ BOOK-la ezhudhi Save pannanum.", updated:0 }];
+        const j = pages.findIndex(p => p.type === JUMP);
+        cur = j >= 0 ? j : 0;
+        return;
+    }
+    if(!pages.length) pages = [blankPage()];
+    cur = Math.min(cur, pages.length-1);
+}
+
+async function saveBook(){
+    if(GUIDE) return;
+    pullFields();
+    pages.forEach(p=>{ if(!p.updated) p.updated = Date.now(); });
+    pages[cur].updated = Date.now();
+
+    // empty pages (no details) are dropped, keep at least one
+    const kept = pages.filter(p => (p.details||"").trim() !== "");
+    const toSave = kept.length ? kept : [pages[cur]];
+    const curId = pages[cur].id;
+
+    try{
+        let ok;
+        if(typeof window.firebaseSave === "function"){
+            ok = await window.firebaseSave(BOOK_KEY, toSave);     // local + Supabase
+        }else{
+            localStorage.setItem(BOOK_KEY, JSON.stringify(toSave));
+            ok = true;
+        }
+        if(ok === false) throw new Error("Save failed");
+    }catch(e){
+        console.error(e);
+        setStatus("❌ Save failed: "+e.message, true);
+        return;
+    }
+
+    pages = toSave;
+    cur = Math.max(0, pages.findIndex(p=>p.id===curId));
+    dirty = false;
+    $("btnSave").classList.remove("dirty");
+    setEdit(false);
+    render();
+    setStatus((cloudOn() ? "☁️ Saved " : "💾 Saved on device ")+"✔ "+new Date().toLocaleTimeString());
+}
+
+/* ---------- SCREEN <-> DATA ---------- */
+function pullFields(){
+    const p = pages[cur];
+    if(!p) return;
+    p.date    = $("fDate").value;
+    p.type    = $("fType").value;
+    p.details = $("fDetails").value;      // no length limit
+}
+
+function render(){
+    const p = pages[cur];
+    $("fDate").value = p.date || "";
+    fillTypeSelect(p.type);
+    $("fDetails").value = p.details || "";
+    $("fDetails").scrollTop = 0;
+    $("pageNo").textContent = "Page "+(cur+1)+" / "+pages.length;
+    $("btnBack").disabled = cur === 0;
+    $("btnNext").textContent = (cur === pages.length-1 && !GUIDE) ? "New ▶" : "Next ▶";
+    if(GUIDE) $("btnNext").disabled = cur === pages.length-1;
+    applyEditState();
+}
+
+function applyEditState(){
+    $("fDetails").readOnly = !editing;
+    $("fDate").disabled = !editing;
+    $("fType").disabled = !editing;
+    $("modeTag").textContent = editing ? "EDIT" : "VIEW";
+    $("modeTag").classList.toggle("edit", editing);
+    $("btnEdit").textContent = editing ? "👁️ View" : "✏️ Edit";
+    $("btnDel").disabled = !editing;
+}
+function setEdit(on){ editing = on; applyEditState(); }
+function toggleEdit(){ if(GUIDE) return; setEdit(!editing); if(editing) $("fDetails").focus(); }
+function markDirty(){ dirty = true; $("btnSave").classList.add("dirty"); }
+
+/* ---------- NAVIGATION ---------- */
+function goPrev(){
+    if(cur === 0) return;
+    pullFields(); cur--; render();
+}
+function goNext(){
+    pullFields();
+    if(cur < pages.length-1){ cur++; render(); }
+    else newPage();
+}
+function newPage(){
+    if(GUIDE) return;
+    pullFields();
+    pages.push(blankPage());
+    cur = pages.length-1;
+    setEdit(true);
+    render();
+    markDirty();
+    $("fDetails").focus();
+}
+function deletePage(){
+    if(!editing) return;
+    if(!confirm("Indha page-ah delete pannalama?")) return;
+    pages.splice(cur,1);
+    if(!pages.length) pages.push(blankPage());
+    cur = Math.min(cur, pages.length-1);
+    render();
+    markDirty();
+    setStatus("🗑️ Page deleted - Save pannunga");
+}
+
+["fDate","fType","fDetails"].forEach(id=>{
+    $(id).addEventListener("input", markDirty);
+    $(id).addEventListener("change", markDirty);
+});
+window.addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
+
+/* ---------- INIT ---------- */
+(async function init(){
+    try{
+        await new Promise(r=>{
+            if(document.readyState==="complete") r();
+            else window.addEventListener("load", r);
+        });
+        if(window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
+        if(typeof window.waitForCloudSync === "function") await window.waitForCloudSync(4000);
+    }catch(e){ console.warn(e); }
+
+    await loadDashboardFiles();
+    loadBook();
+    setEdit(false);
+    render();
+
+    if(GUIDE){
+        document.title = "GUIDE";
+        document.querySelector(".bk-title").textContent = "📖 GUIDE";
+        ["btnEdit","btnNew","btnDel"].forEach(id => $(id).style.display = "none");
+        $("btnSave").style.visibility = "hidden";      // keeps Back / Next in place
+        $("modeTag").textContent = "READ ONLY";
+    }
+
+    if(!cloudOn()) setStatus("📴 Cloud Sync Disabled");
+    else if(window.supabaseClient) setStatus("☁️ Supabase Connected");
+    else setStatus("💾 Local Data");
+})();
+</script>
+
+</body>
+</html>

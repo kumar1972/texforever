@@ -366,7 +366,8 @@ window.erpCloudKeys = [
     "user_permissions",
     "erp_system_users",
     "master_settings",
-    "purchased_bills_data"
+    "purchased_bills_data",
+    "book_data"
 ];
 
 // ============================================================
