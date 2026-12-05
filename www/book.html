@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#030705">
+<meta name="color-scheme" content="dark">
 <title>BOOK</title>
 
 <!-- config.js (StorageDB / Supabase sync) and translator.js -->
@@ -14,6 +15,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
 
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif}
+
+:root{color-scheme:dark}
 
 html,body{
     width:100%;
@@ -110,7 +113,7 @@ body{
 .mode-tag.edit{background:rgba(245,158,11,.2);border-color:#f59e0b;color:#fde68a}
 
 .langsel{
-    background:rgba(2,12,20,.85);
+    background-color:#07131d;
     color:#e0f2fe;
     border:1.5px solid #38bdf8;
     border-radius:10px;
@@ -125,23 +128,35 @@ label{font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:4px;display:blo
 
 .fld{
     width:100%;
-    background:rgba(2,12,20,.85);
+    background-color:#07131d;
     color:#f1f5f9;
     border:1.5px solid #1e3a5f;
     border-radius:10px;
     padding:10px 12px;
     font-size:15px;
     outline:none;
+    -webkit-appearance:none;
+    appearance:none;
 }
+input.fld,select.fld{min-height:44px}
+select.fld{
+    padding-right:34px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'><path d='M1 1l6 6 6-6' fill='none' stroke='%2393c5fd' stroke-width='2'/></svg>");
+    background-repeat:no-repeat;
+    background-position:right 12px center;
+}
+input[type=date].fld::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.8}
+.fld::placeholder{color:#64748b;opacity:1;-webkit-text-fill-color:#64748b}
 .fld:focus{border-color:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.5)}
 .fld[readonly],.fld:disabled{
-    background:rgba(2,12,20,.45);
+    background-color:#0a1824;
     border-color:#16283b;
     color:#e2e8f0;
     opacity:1;
     -webkit-text-fill-color:#e2e8f0;
 }
-select.fld option{background:#0b1d2a;color:#f1f5f9}
+select.fld option{background-color:#0b1d2a;color:#f1f5f9}
+textarea.fld[readonly]{background-color:#07131d}
 
 .row-top{flex:0 0 auto;display:grid;grid-template-columns:1fr 1.7fr;gap:10px}
 
@@ -157,9 +172,8 @@ textarea.fld{
     resize:none;
     overflow-y:auto;
     line-height:1.7;
-    background:
-        repeating-linear-gradient(180deg,transparent 0 25.5px,rgba(14,165,233,.16) 25.5px 26.5px),
-        rgba(2,12,20,.6);
+    background-color:#07131d;
+    background-image:repeating-linear-gradient(180deg,transparent 0 25.5px,rgba(14,165,233,.16) 25.5px 26.5px);
     background-attachment:local;
 }
 
@@ -205,6 +219,30 @@ textarea.fld{
     color:#FCD34D;
 }
 .bk-status.err{color:#fca5a5}
+
+/* config.js injects a white-input theme with !important into every page.
+   These rules are more specific, so the book keeps its own dark look
+   whether it is opened alone or inside the app. */
+body input.fld, body select.fld, body textarea.fld{
+    background-color:#07131d !important;
+    color:#f1f5f9 !important;
+    border:1.5px solid #1e3a5f !important;
+    font-weight:500 !important;
+}
+body input.fld[readonly], body textarea.fld[readonly],
+body input.fld:disabled, body select.fld:disabled{
+    background-color:#0a1824 !important;
+    border-color:#16283b !important;
+    color:#e2e8f0 !important;
+}
+body input.fld:focus, body select.fld:focus, body textarea.fld:focus{border-color:#38bdf8 !important}
+body select.langsel{
+    background-color:#07131d !important;
+    color:#e0f2fe !important;
+    border:1.5px solid #38bdf8 !important;
+    font-weight:700 !important;
+}
+body .fld::placeholder{color:#64748b !important;font-weight:500 !important}
 </style>
 </head>
 
@@ -289,13 +327,13 @@ const LANG_KEY = "book_lang";
 /* ---------------- UI TEXTS (Tamil / English) ---------------- */
 const L = {
  en:{
-  menu:"← Menu", title:"📒 BOOK", titleG:"📖 GUIDE",
+  menu:"←👈 Menu", title:"📒 BOOK", titleG:"📖 GUIDE",
   edit:"✏️ Edit", view:"👁️ View", newB:"➕ New",
-  page:"Page", tagView:"VIEW", tagEdit:"EDIT", tagRO:"READ ONLY",
-  date:"Date", type:"Type (Software Page)",
+  page:"Page... ", tagView:" 👁️ View", tagEdit:"EDIT", tagRO:"READ ONLY",
+  date:"Date", type:"Type (Select heading)",
   details:"Details (How to use this screen)",
   ph:"Step 1: ...\nStep 2: ...\nNote: ...",
-  back:"◀ Back", save:"💾 Save", next:"Next ▶", newN:"New ▶",
+  back:"👈 Back", save:"💾 Save", next:"Next 👉", newN:"New 👉",
   general:"General / Other",
   saved:"Saved ✔", savedDev:"Saved on device ✔",
   saveFail:"❌ Save failed: ", deleted:"🗑️ Page deleted - press Save",
@@ -311,11 +349,11 @@ const L = {
  ta:{
   menu:"← மெனு", title:"📒 புத்தகம்", titleG:"📖 வழிகாட்டி",
   edit:"✏️ திருத்து", view:"👁️ பார்", newB:"➕ புதியது",
-  page:"பக்கம்", tagView:"பார்வை", tagEdit:"திருத்தம்", tagRO:"படிக்க மட்டும்",
-  date:"தேதி", type:"வகை (சாஃப்ட்வேர் பக்கம்)",
-  details:"விவரங்கள் (இந்த ஸ்கிரீனை எப்படி பயன்படுத்துவது)",
+  page:"பக்கம்...", tagView:"👁️ பார்வை", tagEdit:"திருத்தம்", tagRO:"படிக்க மட்டும்",
+  date:"தேதி", type:"வகை (தலைப்பு தேர்வு செய்)",
+  details:"விவரங்கள் (இந்த பக்கத்தை பயன்படுத்தும் முறை)",
   ph:"படி 1: ...\nபடி 2: ...\nகுறிப்பு: ...",
-  back:"◀ பின்", save:"💾 சேமி", next:"அடுத்து ▶", newN:"புதிய ▶",
+  back:"👈 பின்", save:"💾 சேமி", next:"அடுத்து 👉", newN:"புதிய 👉",
   general:"பொது / மற்றவை",
   saved:"சேமிக்கப்பட்டது ✔", savedDev:"போனில் சேமிக்கப்பட்டது ✔",
   saveFail:"❌ சேமிக்க முடியவில்லை: ", deleted:"🗑️ பக்கம் நீக்கப்பட்டது - சேமி அழுத்தவும்",
@@ -772,6 +810,7 @@ function changeLang(v){
     lang = (v === "en") ? "en" : "ta";
     try{ localStorage.setItem(LANG_KEY, lang); }catch(e){}
     render();
+    baseStatus();
 }
 
 /* ---------------- NAVIGATION ---------------- */
@@ -842,6 +881,19 @@ window.addEventListener("online", ()=>{
 });
 window.addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
 
+function fitTopBar(){
+    const bar = document.getElementById("texforever-network-status");
+    document.body.style.paddingTop = (8 + (bar ? bar.offsetHeight : 0)) + "px";
+}
+setInterval(fitTopBar, 1000);
+window.addEventListener("load", fitTopBar);
+
+function baseStatus(){
+    if(!cloudOn()) setStatus(t("cloudOff"));
+    else if(window.supabaseClient) setStatus(t("sbOn"));
+    else setStatus(t("local"));
+}
+
 /* ---------------- INIT ---------------- */
 (async function init(){
     applyLang();
@@ -864,9 +916,7 @@ window.addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.re
         $("btnSave").style.visibility = "hidden";      // keeps Back / Next in place
     }
 
-    if(!cloudOn()) setStatus(t("cloudOff"));
-    else if(window.supabaseClient) setStatus(t("sbOn"));
-    else setStatus(t("local"));
+    baseStatus();
 })();
 </script>
 
