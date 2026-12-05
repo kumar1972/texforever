@@ -40,23 +40,25 @@ body{
     align-items:center;
     justify-content:space-between;
     gap:8px;
-    padding:10px 12px;
+    padding:8px 10px;
     border-radius:14px;
     background:linear-gradient(135deg,#0c4a6e,#0369a1,#0ea5e9);
     border:2px solid #38bdf8;
     box-shadow:0 0 15px rgba(56,189,248,.4);
 }
-.bk-title{font-size:18px;font-weight:800;color:#e0f2fe;text-shadow:0 2px 4px rgba(0,0,0,.5)}
-.bk-head-btns{display:flex;gap:6px}
+.bk-left{display:flex;align-items:center;gap:8px;min-width:0}
+.bk-title{font-size:18px;font-weight:800;color:#e0f2fe;text-shadow:0 2px 4px rgba(0,0,0,.5);white-space:nowrap}
+.bk-head-btns{display:flex;gap:5px}
 .bk-mini{
     border:1px solid rgba(255,255,255,.45);
     background:rgba(0,0,0,.28);
     color:#e0f2fe;
     border-radius:10px;
-    padding:7px 10px;
+    padding:7px 8px;
     font-size:12px;
     font-weight:700;
     cursor:pointer;
+    white-space:nowrap;
 }
 .bk-mini.danger{background:rgba(185,28,28,.55)}
 .bk-mini:disabled{opacity:.4}
@@ -80,7 +82,7 @@ body{
 .page{
     flex:1;
     min-width:0;
-    padding:12px 12px 12px;
+    padding:12px;
     background:linear-gradient(180deg,#0b1d2a,#0a1620);
     display:flex;
     flex-direction:column;
@@ -91,6 +93,7 @@ body{
     display:flex;
     justify-content:space-between;
     align-items:center;
+    gap:8px;
     font-size:13px;
     color:#7dd3fc;
     font-weight:700;
@@ -102,8 +105,21 @@ body{
     background:rgba(34,197,94,.2);
     border:1px solid #22c55e;
     color:#bbf7d0;
+    white-space:nowrap;
 }
 .mode-tag.edit{background:rgba(245,158,11,.2);border-color:#f59e0b;color:#fde68a}
+
+.langsel{
+    background:rgba(2,12,20,.85);
+    color:#e0f2fe;
+    border:1.5px solid #38bdf8;
+    border-radius:10px;
+    padding:5px 8px;
+    font-size:13px;
+    font-weight:700;
+    outline:none;
+}
+.langsel option{background:#0b1d2a;color:#f1f5f9}
 
 label{font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:4px;display:block}
 
@@ -128,6 +144,10 @@ label{font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:4px;display:blo
 select.fld option{background:#0b1d2a;color:#f1f5f9}
 
 .row-top{flex:0 0 auto;display:grid;grid-template-columns:1fr 1.7fr;gap:10px}
+
+.lbl-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.lbl-row label{margin:0}
+.lbl-row .bk-mini{padding:4px 8px;font-size:11px}
 
 /* Details : takes all remaining height, scrolls, NO length limit */
 .grow{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
@@ -192,11 +212,15 @@ textarea.fld{
 
 <!-- ================= HEADER ================= -->
 <div class="bk-header">
-    <div class="bk-title">📒 BOOK</div>
+    <div class="bk-left">
+        <button class="bk-mini" id="btnMenu" onclick="goMenu()"></button>
+        <div class="bk-title" id="bkTitle"></div>
+    </div>
     <div class="bk-head-btns">
-        <button class="bk-mini" id="btnEdit" onclick="toggleEdit()">✏️ Edit</button>
-        <button class="bk-mini" id="btnNew" onclick="newPage()">➕ New</button>
+        <button class="bk-mini" id="btnEdit" onclick="toggleEdit()"></button>
+        <button class="bk-mini" id="btnNew" onclick="newPage()"></button>
         <button class="bk-mini danger" id="btnDel" onclick="deletePage()">🗑️</button>
+        <button class="bk-mini danger" id="btnClose" onclick="goMenu()">✖</button>
     </div>
 </div>
 
@@ -207,25 +231,31 @@ textarea.fld{
     <div class="page">
 
         <div class="page-top">
-            <span id="pageNo">Page 1 / 1</span>
-            <span class="mode-tag" id="modeTag">VIEW</span>
+            <span id="pageNo"></span>
+            <select class="langsel" id="fLang" onchange="changeLang(this.value)">
+                <option value="ta">🌐 தமிழ்</option>
+                <option value="en">🌐 English</option>
+            </select>
+            <span class="mode-tag" id="modeTag"></span>
         </div>
 
         <div class="row-top">
             <div>
-                <label for="fDate">Date</label>
+                <label for="fDate" id="lblDate"></label>
                 <input class="fld" type="date" id="fDate">
             </div>
             <div>
-                <label for="fType">Type (Software File)</label>
+                <label for="fType" id="lblType"></label>
                 <select class="fld" id="fType"></select>
             </div>
         </div>
 
         <div class="grow">
-            <label for="fDetails">Details (Indha screen-ai eppadi use pannanum)</label>
-            <textarea class="fld" id="fDetails"
-                placeholder="Step 1: ...&#10;Step 2: ...&#10;Note: ..."></textarea>
+            <div class="lbl-row">
+                <label for="fDetails" id="lblDetails"></label>
+                <button class="bk-mini" id="btnTr" onclick="retranslate()">🔄 English</button>
+            </div>
+            <textarea class="fld" id="fDetails"></textarea>
         </div>
 
     </div>
@@ -233,24 +263,86 @@ textarea.fld{
 
 <!-- ================= BACK | SAVE | NEXT ================= -->
 <div class="bk-nav">
-    <button class="nav-btn nav-back" id="btnBack" onclick="goPrev()">◀ Back</button>
-    <button class="nav-btn nav-save" id="btnSave" onclick="saveBook()">💾 Save</button>
-    <button class="nav-btn nav-next" id="btnNext" onclick="goNext()">Next ▶</button>
+    <button class="nav-btn nav-back" id="btnBack" onclick="goPrev()"></button>
+    <button class="nav-btn nav-save" id="btnSave" onclick="saveBook()"></button>
+    <button class="nav-btn nav-next" id="btnNext" onclick="goNext()"></button>
 </div>
 
-<div class="bk-status" id="bkStatus">● Loading...</div>
+<div class="bk-status" id="bkStatus">● ...</div>
 
 <script>
 // @ts-nocheck
 /* =========================================================
    BOOK - data key synced by config.js (erpCloudKeys) to
    Supabase table erp_sync_data
+
+   Page fields:
+     details   = English note
+     detailsTa = Tamil note
+     enManual  = admin edited the English note by hand (no auto translate)
+     enDirty   = Tamil note changed, English not translated yet
 ========================================================= */
 const BOOK_KEY = "book_data";
 const GENERAL  = "General";
+const LANG_KEY = "book_lang";
 
-/* Fallback list = dashboard files. At start the page also reads
-   dashboard.html so any new dashboard tab appears automatically. */
+/* ---------------- UI TEXTS (Tamil / English) ---------------- */
+const L = {
+ en:{
+  menu:"← Menu", title:"📒 BOOK", titleG:"📖 GUIDE",
+  edit:"✏️ Edit", view:"👁️ View", newB:"➕ New",
+  page:"Page", tagView:"VIEW", tagEdit:"EDIT", tagRO:"READ ONLY",
+  date:"Date", type:"Type (Software Page)",
+  details:"Details (How to use this screen)",
+  ph:"Step 1: ...\nStep 2: ...\nNote: ...",
+  back:"◀ Back", save:"💾 Save", next:"Next ▶", newN:"New ▶",
+  general:"General / Other",
+  saved:"Saved ✔", savedDev:"Saved on device ✔",
+  saveFail:"❌ Save failed: ", deleted:"🗑️ Page deleted - press Save",
+  confirmDel:"Delete this page?", confirmClose:"Not saved. Close anyway?",
+  emptyGuide:"No guide written yet. Admin must write it in 18 ~ BOOK and press Save.",
+  sbOn:"☁️ Supabase Connected", local:"💾 Local Data", cloudOff:"📴 Cloud Sync Disabled",
+  trBusy:"🔄 Translating to English...", trDone:"✅ English ready (auto)",
+  trFail:"⚠️ Auto translate failed - English will be done on next Save",
+  trOffline:"📴 Offline - English will be translated when online (press Save)",
+  trManual:"✍️ English is manual - press 🔄 English to auto-translate again",
+  trPending:" (English translation pending)"
+ },
+ ta:{
+  menu:"← மெனு", title:"📒 புத்தகம்", titleG:"📖 வழிகாட்டி",
+  edit:"✏️ திருத்து", view:"👁️ பார்", newB:"➕ புதியது",
+  page:"பக்கம்", tagView:"பார்வை", tagEdit:"திருத்தம்", tagRO:"படிக்க மட்டும்",
+  date:"தேதி", type:"வகை (சாஃப்ட்வேர் பக்கம்)",
+  details:"விவரங்கள் (இந்த ஸ்கிரீனை எப்படி பயன்படுத்துவது)",
+  ph:"படி 1: ...\nபடி 2: ...\nகுறிப்பு: ...",
+  back:"◀ பின்", save:"💾 சேமி", next:"அடுத்து ▶", newN:"புதிய ▶",
+  general:"பொது / மற்றவை",
+  saved:"சேமிக்கப்பட்டது ✔", savedDev:"போனில் சேமிக்கப்பட்டது ✔",
+  saveFail:"❌ சேமிக்க முடியவில்லை: ", deleted:"🗑️ பக்கம் நீக்கப்பட்டது - சேமி அழுத்தவும்",
+  confirmDel:"இந்தப் பக்கத்தை நீக்கலாமா?", confirmClose:"சேமிக்கவில்லை. மூடலாமா?",
+  emptyGuide:"இன்னும் வழிகாட்டி எழுதப்படவில்லை. Admin 18 ~ புத்தகத்தில் எழுதி சேமிக்க வேண்டும்.",
+  sbOn:"☁️ Supabase இணைந்துள்ளது", local:"💾 போன் தரவு", cloudOff:"📴 Cloud Sync நிறுத்தப்பட்டுள்ளது",
+  trBusy:"🔄 ஆங்கிலத்திற்கு மொழிபெயர்க்கிறது...", trDone:"✅ English தயார் (தானாக)",
+  trFail:"⚠️ தானியங்கி மொழிபெயர்ப்பு தோல்வி - அடுத்த Save-ல் செய்யப்படும்",
+  trOffline:"📴 இன்டர்நெட் இல்லை - இணைந்ததும் English மொழிபெயர்க்கப்படும் (Save அழுத்தவும்)",
+  trManual:"✍️ English கையால் எழுதியது - மீண்டும் தானாக மாற்ற 🔄 English அழுத்தவும்",
+  trPending:" (English மொழிபெயர்ப்பு நிலுவையில்)"
+ }
+};
+let lang = (function(){ try{ return localStorage.getItem(LANG_KEY) === "en" ? "en" : "ta"; }catch(e){ return "ta"; } })();
+const t = k => (L[lang] && L[lang][k] !== undefined) ? L[lang][k] : L.en[k];
+
+/* ---------------- READ-ONLY / ADMIN ---------------- */
+const QS    = new URLSearchParams(location.search);
+// Same role check the dashboard uses: only Admin can edit, everyone else is read-only
+const ROLE     = localStorage.getItem("erp_logged_role") || localStorage.getItem("user_role") || "Standard User";
+const IS_ADMIN = (ROLE === "Administrator" || ROLE === "Admin");
+const GUIDE    = QS.get("mode") === "guide" || !IS_ADMIN;   // read-only guide
+const JUMP     = QS.get("file") || "";                       // optional: open the page of this file
+
+/* ---------------- DASHBOARD FILES (dropdown) ---------------- */
+/* Fallback list = dashboard tabs. At start the page also reads dashboard.html
+   so any new dashboard tab appears automatically. */
 let fileList = [
     ["design_master.html","Create / Edit Design Master Setup"],
     ["Party_Orders.html","1 ~ PARTY ORDER Ledger"],
@@ -276,13 +368,77 @@ let fileList = [
     ["book.html","18 ~ BOOK"]
 ];
 
-const QS    = new URLSearchParams(location.search);
-// Same role check the dashboard uses: only Admin can edit, everyone else is read-only
-const ROLE     = localStorage.getItem("erp_logged_role") || localStorage.getItem("user_role") || "Standard User";
-const IS_ADMIN = (ROLE === "Administrator" || ROLE === "Admin");
-const GUIDE    = QS.get("mode") === "guide" || !IS_ADMIN;   // read-only guide
-const JUMP  = QS.get("file") || "";           // optional: open the page of this file
+/* Tamil heading (with the same serial number) for each dashboard page */
+const FILE_TA = {
+ "design_master.html":"டிசைன் மாஸ்டர் செட்டப் உருவாக்கு / திருத்து ( புது டிசைன் சேர்த்தல் )",
+ "Party_Orders.html":"1 ~ பார்ட்டி ஆர்டர் லெட்ஜர்",
+ "warp_entry.html":"2 ~ வார்ப் டிசைன் என்ட்ரி",
+ "weft_entry.html":"2.1 ~ ஊடை (வெஃப்ட்) டிசைன் என்ட்ரி",
+ "kora_yarn.html":"3 ~ கோரா கொள்முதல் என்ட்ரி",
+ "dyeing_issue.html":"4 ~ டையிங் ஆர்டர் கொடுத்தது",
+ "dyeing_receive.html":"4.1 ~ சாயமேற்றிய நூல் வரவு",
+ "warping.html":"5 ~ வார்ப்பிங் புரோகிராம்",
+ "weaving.html":"6 ~ நெசவு (வீவிங்) புரோகிராம்",
+ "weaving_receive.html":"6.1 ~ நெசவாளர் துணி வரவு",
+ "washing.html":"7 ~ வாஷிங் புரோகிராம்",
+ "Despatch.html":"8 ~ டெஸ்பாட்ச் புரோகிராம்",
+ "report.html":"9 ~ அனைத்து ரிப்போர்ட்ஸ்",
+ "yarn_calc.html":"10 ~ நூல் எடை கணக்கீடு",
+ "design_sheet_print.html":"11 ~ டிசைன் ஷீட் பிரிண்ட் அவுட்",
+ "invoice.html":"12 ~ இன்வாய்ஸ் / பில் என்ட்ரி",
+ "design_list.html":"13 ~ மொத்த சேமித்த டிசைன்கள் பட்டியல்",
+ "process_matrix.html":"14 ~ நேரடி பல-டிசைன் செயல்முறை நிலை",
+ "weave_3d.html":"15 ~ 3D துணி சிமுலேஷன் / முன்னோட்டம்",
+ "denting_editor.html":"16 ~ மேம்பட்ட டெண்டிங் & டிராயிங் எடிட்டர்",
+ "purchased bill.html":"17 ~ கொள்முதல் பில்",
+ "book.html":"18 ~ புத்தகம்"
+};
 
+/* ---------------- IMPORTANT TABS PER PAGE [English, Tamil] ----------------
+   When a page is chosen and Details is empty, they are filled in as a numbered
+   list so the admin only has to type "how to use" after each one. */
+const C = {
+ prev:["Preview","முன்னோட்டம்"], print:["Print","பிரிண்ட்"], save:["Save","சேமி"],
+ saved:["Saved List","சேமித்த பட்டியல்"], excel:["Excel","எக்செல்"], copy:["Copy Design","டிசைன் காப்பி"],
+ bcol:["Bulk Color Changer","மொத்த கலர் மாற்று"], bcnt:["Bulk Count Changer","மொத்த கவுண்ட் மாற்று"],
+ topSave:["Save Top Order","மேல் ஆர்டர் சேமி"], botEntry:["Bottom Entry","கீழ் என்ட்ரி"],
+ botSave:["Save Bottom Entry","கீழ் என்ட்ரி சேமி"], hist:["Completed History","முடிந்த வரலாறு"],
+ selDes:["Select Design","டிசைன் தேர்வு"], addMore:["Add More Items","மேலும் பொருட்கள் சேர்"]
+};
+const PAGE_TABS = {
+ "design_master.html":[["Add New","புதிதாக சேர்"],["Edit Design","டிசைன் திருத்து"],["Delete Design","டிசைன் நீக்கு"],["Saved List","சேமித்த பட்டியல்"]],
+ "Party_Orders.html":[["Create Party Order","பார்ட்டி ஆர்டர் உருவாக்கு"],["Save Order Details","ஆர்டர் விவரம் சேமி"],["View Saved Orders Data","சேமித்த ஆர்டர்கள் பார்"],["Edit","திருத்து"]],
+ "warp_entry.html":[["Warp Pattern Entry","வார்ப் டிசைன் என்ட்ரி"],C.copy,["Add Range","ரேஞ்ச் சேர்"],C.bcol,C.bcnt,C.prev,C.save,C.saved,C.print],
+ "weft_entry.html":[["Weft Pattern Entry","ஊடை டிசைன் என்ட்ரி"],C.copy,["Add Set","செட் சேர்"],["Weft Reverse","ஊடை ரிவர்ஸ்"],C.bcol,C.bcnt,C.prev,C.save,C.saved,C.print],
+ "kora_yarn.html":[["Kora Purchase (Inward) Entry","கோரா கொள்முதல் (வரவு) என்ட்ரி"],["Save Kora Stock","கோரா ஸ்டாக் சேமி"],["Add Kora Issue","கோரா செலவு சேர்"],["View Inward History","வரவு வரலாறு பார்"],["View Issue History","செலவு வரலாறு பார்"],C.print],
+ "dyeing_issue.html":[["Dyeing Issue Entry","டையிங் கொடுத்தது என்ட்ரி"],["Combine Warp & Weft","வார்ப் & ஊடை இணை"],["Save Dyeing Order Issue","டையிங் ஆர்டர் சேமி"],["View Issued Orders List","கொடுத்த ஆர்டர்கள் பட்டியல்"],C.prev,C.print],
+ "dyeing_receive.html":[["Dyeing Colour Received Entry","கலர் நூல் வரவு என்ட்ரி"],["Combine Same Count, Colour & Unit","ஒரே கவுண்ட், கலர், யூனிட் இணை"],["Save Received Entry","வரவு சேமி"],["View Received Records","வரவு பதிவுகள் பார்"],C.prev,C.print],
+ "warping.html":[["Top Order (Warping Details)","மேல் ஆர்டர் (வார்ப்பிங் விவரம்)"],C.topSave,C.botEntry,C.botSave,["View Saved Warping Data","சேமித்த வார்ப்பிங் தரவு"],C.print],
+ "weaving.html":[["Top Order (Weaving Loom Ledger)","மேல் ஆர்டர் (தறிக்காரர் கணக்கு)"],C.topSave,C.botEntry,C.botSave,["Warp Preview","வார்ப் முன்னோட்டம்"],["Weft Preview","ஊடை முன்னோட்டம்"],["Saved Warp Data Registry","சேமித்த வார்ப் பதிவு"],["Saved Weft Data Registry","சேமித்த ஊடை பதிவு"],C.hist,C.print],
+ "weaving_receive.html":[["Weaver Ledger Details","நெசவாளர் கணக்கு விவரம்"],["Add / Save Entry","என்ட்ரி சேர் / சேமி"],["Print Preview","பிரிண்ட் முன்னோட்டம்"],["Full Report Tab","முழு ரிப்போர்ட் டேப்"],["Save Ledger Details","கணக்கு விவரம் சேமி"]],
+ "washing.html":[["Washing Order","வாஷிங் ஆர்டர்"],["Save Washing Order","வாஷிங் ஆர்டர் சேமி"],["Save Received Entry","வரவு என்ட்ரி சேமி"],["View Saved Washing Registry","சேமித்த வாஷிங் பதிவு"],C.hist,C.prev,C.print],
+ "Despatch.html":[["Despatch Details Entry","டெஸ்பாட்ச் விவரம் என்ட்ரி"],C.addMore,["Save Despatch Entry","டெஸ்பாட்ச் சேமி"],["View Saved Despatch List","சேமித்த டெஸ்பாட்ச் பட்டியல்"],C.excel,C.print],
+ "report.html":[["Kora at Dyeing","டையிங்கில் கோரா"],["Kora Stock","கோரா ஸ்டாக்"],["Dyeing Balance","டையிங் பாக்கி"],["360° Analytics","360° அனாலிடிக்ஸ்"],["Invoice / Financial Report","இன்வாய்ஸ் / நிதி ரிப்போர்ட்"],C.prev,C.print,C.excel],
+ "yarn_calc.html":[["Warp Yarn (Ground Beam)","வார்ப் நூல் (கிரவுண்ட் பீம்)"],["Weft Yarn Calculation","ஊடை நூல் கணக்கீடு"],["Yarn Preview","நூல் முன்னோட்டம்"],["Save Calculation","கணக்கீடு சேமி"],["Costing Preview","காஸ்டிங் முன்னோட்டம்"],["Save Costing","காஸ்டிங் சேமி"],["Edit Weight","எடை திருத்து"],C.print],
+ "design_sheet_print.html":[["Select Design Number","டிசைன் எண் தேர்வு"],["Warp Pattern Preview","வார்ப் பேட்டர்ன் முன்னோட்டம்"],["Weft Pattern Preview","வெப்ட் பேட்டர்ன் முன்னோட்டம்"],C.prev,C.print],
+ "invoice.html":[["Invoice / Bill Entry","இன்வாய்ஸ் / பில் என்ட்ரி"],C.addMore,["Save Invoice Details","இன்வாய்ஸ் விவரம் சேமி"],["Print / PDF Bill Preview","பிரிண்ட் / PDF பில் முன்னோட்டம்"],["View Saved Invoices","சேமித்த இன்வாய்ஸ்கள் பார்"]],
+ "design_list.html":[["Total Saved Designs List","மொத்த சேமித்த டிசைன் பட்டியல்"],C.print,C.excel,["Pull","Pull (கிளவுடிலிருந்து எடு)"],["Push","Push (கிளவுடுக்கு அனுப்பு)"]],
+ "process_matrix.html":[["Live Multi-Design Process Status","நேரடி பல-டிசைன் செயல்முறை நிலை"]],
+ "weave_3d.html":[C.selDes,["Warp","வார்ப்"],["Weft","ஊடை"],["3D View Preview","3D காட்சி முன்னோட்டம்"],["Warp Design Print","வார்ப் டிசைன் பிரிண்ட்"],["Weft Design Print","ஊடை டிசைன் பிரிண்ட்"],["CAD Print","CAD பிரிண்ட்"],["Save / Update","சேமி / புதுப்பி"],["Refresh","ரெஃப்ரெஷ்"]],
+ "denting_editor.html":[C.selDes,["Denting","டெண்டிங்"],["Drawing","டிராயிங்"],["Weave Graph","வீவ் கிராப்"],["Summary","சுருக்கம்"],["Save Dent/Draw","டெண்ட்/டிராயிங் சேமி"],["Save Graph","கிராப் சேமி"],["Save to Weave Library","வீவ் லைப்ரரியில் சேமி"]]
+};
+// Tamil tab name -> English tab name (used for instant offline conversion of the numbered list)
+const TA2EN = {};
+Object.keys(PAGE_TABS).forEach(f => PAGE_TABS[f].forEach(p => { TA2EN[p[1]] = p[0]; }));
+
+function tplFor(type, lg){
+    const tabs = PAGE_TABS[type];
+    if(!tabs) return "";
+    const idx = (lg === "ta") ? 1 : 0;
+    return tabs.map((n,i)=>(i+1)+") "+n[idx]+" :\n").join("\n");
+}
+
+/* ---------------- STATE ---------------- */
 let pages   = [];
 let cur     = 0;
 let editing = false;
@@ -302,8 +458,11 @@ function setStatus(msg, err){
 function cloudOn(){
     return typeof window.isCloudSyncActive === "function" ? window.isCloudSyncActive() : true;
 }
+function esc(s){
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
 
-/* ---------- DROPDOWN (dashboard file names) ---------- */
+/* ---------------- DASHBOARD FILES -> DROPDOWN ---------------- */
 async function loadDashboardFiles(){
     try{
         const res = await fetch("dashboard.html", {cache:"no-store"});
@@ -322,20 +481,21 @@ async function loadDashboardFiles(){
     }catch(e){ console.warn("dashboard.html read failed, using built-in list", e); }
 }
 
+function labelOf(f){
+    return (lang === "ta" && FILE_TA[f[0]]) ? FILE_TA[f[0]] : f[1];
+}
+
 function fillTypeSelect(selected){
     const sel = $("fType");
     let html = "";
     fileList.forEach(f=>{
-        html += '<option value="'+esc(f[0])+'">'+esc(f[1]+" — "+f[0])+'</option>';
+        html += '<option value="'+esc(f[0])+'">'+esc(labelOf(f))+'</option>';
     });
-    html += '<option value="'+GENERAL+'">General / Other</option>';
+    html += '<option value="'+GENERAL+'">'+esc(t("general"))+'</option>';
     if(selected && selected !== GENERAL && !fileList.some(f=>f[0]===selected))
         html += '<option value="'+esc(selected)+'">'+esc(selected)+'</option>';
     sel.innerHTML = html;
     sel.value = selected || GENERAL;
-}
-function esc(s){
-    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 }
 
 /* first dashboard file that has no page yet */
@@ -345,10 +505,28 @@ function nextFreeType(){
     return f ? f[0] : GENERAL;
 }
 function blankPage(){
-    return { id:newId(), date:today(), type:nextFreeType(), details:"", updated:Date.now() };
+    return { id:newId(), date:today(), type:nextFreeType(), details:"", detailsTa:"", updated:Date.now() };
 }
 
-/* ---------- LOAD / SAVE ---------- */
+/* ---------------- NOTE TEXT (Tamil / English) ---------------- */
+// view mode: chosen language, falls back to the other one
+function noteFor(p){
+    if(p.id === "empty") return t("emptyGuide");
+    return lang === "ta" ? (p.detailsTa || p.details || "") : (p.details || p.detailsTa || "");
+}
+// edit mode: exactly the field of the chosen language
+function exactNote(p){
+    return lang === "ta" ? (p.detailsTa || "") : (p.details || "");
+}
+function showNote(){
+    const p = pages[cur];
+    if(!p) return;
+    $("fDetails").value = editing ? exactNote(p) : noteFor(p);
+}
+
+/* ---------------- LOAD / SAVE ---------------- */
+function hasText(p){ return ((p.details||"").trim() !== "") || ((p.detailsTa||"").trim() !== ""); }
+
 function loadBook(){
     let data = [];
     try{
@@ -360,10 +538,9 @@ function loadBook(){
     if(!Array.isArray(data)) data = [];
     pages = data.length ? data : [];
     if(GUIDE){
-        // guide = only pages that have details
-        pages = pages.filter(p => (p.details||"").trim() !== "");
-        if(!pages.length) pages = [{ id:"empty", date:today(), type:GENERAL,
-            details:"Innum guide ezhudhapadala. Admin 18 ~ BOOK-la ezhudhi Save pannanum.", updated:0 }];
+        // guide = only pages that have notes
+        pages = pages.filter(hasText);
+        if(!pages.length) pages = [{ id:"empty", date:today(), type:GENERAL, details:"", detailsTa:"", updated:0 }];
         const j = pages.findIndex(p => p.type === JUMP);
         cur = j >= 0 ? j : 0;
         return;
@@ -375,11 +552,19 @@ function loadBook(){
 async function saveBook(){
     if(GUIDE) return;
     pullFields();
+
+    // Tamil -> English for every page that is still waiting (needs internet)
+    if(navigator.onLine){
+        for(const p of pages){
+            if(p.enDirty && !p.enManual && (p.detailsTa||"").trim()) await translateNow(p, true);
+        }
+    }
+
     pages.forEach(p=>{ if(!p.updated) p.updated = Date.now(); });
     pages[cur].updated = Date.now();
 
-    // empty pages (no details) are dropped, keep at least one
-    const kept = pages.filter(p => (p.details||"").trim() !== "");
+    // pages with no note at all are dropped, keep at least one
+    const kept = pages.filter(hasText);
     const toSave = kept.length ? kept : [pages[cur]];
     const curId = pages[cur].id;
 
@@ -394,7 +579,7 @@ async function saveBook(){
         if(ok === false) throw new Error("Save failed");
     }catch(e){
         console.error(e);
-        setStatus("❌ Save failed: "+e.message, true);
+        setStatus(t("saveFail")+e.message, true);
         return;
     }
 
@@ -404,27 +589,158 @@ async function saveBook(){
     $("btnSave").classList.remove("dirty");
     setEdit(false);
     render();
-    setStatus((cloudOn() ? "☁️ Saved " : "💾 Saved on device ")+"✔ "+new Date().toLocaleTimeString());
+    const pending = pages.some(p => p.enDirty && !p.enManual && (p.detailsTa||"").trim());
+    setStatus((cloudOn() ? "☁️ "+t("saved") : "💾 "+t("savedDev"))+" "+new Date().toLocaleTimeString()+(pending ? t("trPending") : ""));
 }
 
-/* ---------- SCREEN <-> DATA ---------- */
-function pullFields(){
+/* ---------------- TAMIL -> ENGLISH (automatic) ---------------- */
+const TAMIL_RE = /[\u0B80-\u0BFF]/;
+const trCache = {};
+
+async function fetchJSON(url){
+    const ctl = new AbortController();
+    const tm  = setTimeout(()=>ctl.abort(), 9000);
+    try{
+        const r = await fetch(url, {signal:ctl.signal});
+        if(!r.ok) throw new Error("HTTP "+r.status);
+        return await r.json();
+    }finally{ clearTimeout(tm); }
+}
+
+async function translateText(text){
+    if(trCache[text]) return trCache[text];
+    let out = "";
+    try{
+        // free Google translate endpoint
+        const j = await fetchJSON("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ta&tl=en&dt=t&q="+encodeURIComponent(text));
+        out = (j[0]||[]).map(x=>x[0]).join("");
+    }catch(e1){
+        // fallback: MyMemory (limited to 500 chars)
+        if(text.length > 480) throw e1;
+        const j = await fetchJSON("https://api.mymemory.translated.net/get?langpair=ta|en&q="+encodeURIComponent(text));
+        out = (j && j.responseData && j.responseData.translatedText) || "";
+    }
+    if(!out) throw new Error("empty translation");
+    trCache[text] = out;
+    return out;
+}
+
+// keeps the line / numbering format; known tab names are converted offline
+async function translateTaToEn(taText){
+    const lines = taText.split("\n");
+    const pre   = new Array(lines.length).fill("");
+    const tail  = new Array(lines.length).fill("");
+    lines.forEach((ln,i)=>{
+        const m = ln.match(/^(\s*\d+\)\s*)(.*?)(\s*:\s*)(.*)$/);
+        if(m && TA2EN[m[2].trim()]){
+            pre[i]  = m[1] + TA2EN[m[2].trim()] + m[3];
+            tail[i] = m[4];
+        }else{
+            tail[i] = ln;
+        }
+    });
+    const jobs = [];
+    tail.forEach((tx,i)=>{ if(TAMIL_RE.test(tx)) jobs.push(i); });
+
+    let next = 0;
+    async function worker(){
+        while(next < jobs.length){
+            const i = jobs[next++];
+            tail[i] = await translateText(tail[i].trim());
+        }
+    }
+    await Promise.all([worker(), worker(), worker()]);
+    return lines.map((_,i)=>pre[i]+tail[i]).join("\n");
+}
+
+async function translateNow(p, quiet){
+    const src = p.detailsTa || "";
+    if(!src.trim()){ p.enDirty = false; return true; }
+    if(!navigator.onLine){ if(!quiet) setStatus(t("trOffline"), true); return false; }
+    try{
+        if(!quiet) setStatus(t("trBusy"));
+        const en = await translateTaToEn(src);
+        if((p.detailsTa||"") !== src) return false;      // Tamil changed meanwhile
+        p.details  = en;
+        p.enDirty  = false;
+        if(pages[cur] === p && editing && lang === "en") $("fDetails").value = en;
+        if(!quiet) setStatus(t("trDone"));
+        return true;
+    }catch(e){
+        console.warn("translate failed", e);
+        if(!quiet) setStatus(t("trFail"), true);
+        return false;
+    }
+}
+
+let trTimer = null;
+function scheduleTranslate(){
+    clearTimeout(trTimer);
     const p = pages[cur];
     if(!p) return;
-    p.date    = $("fDate").value;
-    p.type    = $("fType").value;
-    p.details = $("fDetails").value;      // no length limit
+    if(p.enManual){ setStatus(t("trManual")); return; }
+    trTimer = setTimeout(()=>{ translateNow(p, false); }, 1800);
+}
+
+function retranslate(){
+    if(GUIDE || !editing) return;
+    pullFields();
+    const p = pages[cur];
+    p.enManual = false;
+    p.enDirty  = true;
+    markDirty();
+    translateNow(p, false);
+}
+
+/* ---------------- SCREEN <-> DATA ---------------- */
+function pullFields(){
+    if(!editing) return;                     // view mode shows fallback text - never write it back
+    const p = pages[cur];
+    if(!p) return;
+    p.date = $("fDate").value;
+    p.type = $("fType").value;
+    if(lang === "ta") p.detailsTa = $("fDetails").value;   // no length limit
+    else              p.details   = $("fDetails").value;
+}
+
+// fill the numbered tab list into empty notes (or notes still equal to the old page's untouched list)
+function applyTemplate(oldType){
+    const p = pages[cur];
+    if(!p) return;
+    pullFields();
+    const newType = $("fType").value;
+    [["detailsTa","ta"],["details","en"]].forEach(([key,lg])=>{
+        const val = p[key] || "";
+        if(val.trim() === "" || (oldType && val === tplFor(oldType, lg))) p[key] = tplFor(newType, lg);
+    });
+    showNote();
+}
+
+function applyLang(){
+    document.documentElement.lang = lang;
+    $("fLang").value = lang;
+    $("btnMenu").textContent  = t("menu");
+    $("bkTitle").textContent  = GUIDE ? t("titleG") : t("title");
+    document.title            = GUIDE ? "GUIDE" : "BOOK";
+    $("btnNew").textContent   = t("newB");
+    $("lblDate").textContent  = t("date");
+    $("lblType").textContent  = t("type");
+    $("lblDetails").textContent = t("details");
+    $("fDetails").placeholder = t("ph");
+    $("btnBack").textContent  = t("back");
+    $("btnSave").textContent  = t("save");
 }
 
 function render(){
     const p = pages[cur];
+    applyLang();
     $("fDate").value = p.date || "";
     fillTypeSelect(p.type);
-    $("fDetails").value = p.details || "";
+    showNote();
     $("fDetails").scrollTop = 0;
-    $("pageNo").textContent = "Page "+(cur+1)+" / "+pages.length;
+    $("pageNo").textContent = t("page")+" "+(cur+1)+" / "+pages.length;
     $("btnBack").disabled = cur === 0;
-    $("btnNext").textContent = (cur === pages.length-1 && !GUIDE) ? "New ▶" : "Next ▶";
+    $("btnNext").textContent = (cur === pages.length-1 && !GUIDE) ? t("newN") : t("next");
     if(GUIDE) $("btnNext").disabled = cur === pages.length-1;
     applyEditState();
 }
@@ -433,16 +749,32 @@ function applyEditState(){
     $("fDetails").readOnly = !editing;
     $("fDate").disabled = !editing;
     $("fType").disabled = !editing;
-    $("modeTag").textContent = editing ? "EDIT" : "VIEW";
+    $("modeTag").textContent = GUIDE ? t("tagRO") : (editing ? t("tagEdit") : t("tagView"));
     $("modeTag").classList.toggle("edit", editing);
-    $("btnEdit").textContent = editing ? "👁️ View" : "✏️ Edit";
+    $("btnEdit").textContent = editing ? t("view") : t("edit");
     $("btnDel").disabled = !editing;
+    $("btnTr").style.display = (editing && lang === "ta" && !GUIDE) ? "" : "none";
 }
-function setEdit(on){ editing = on; applyEditState(); }
-function toggleEdit(){ if(GUIDE) return; setEdit(!editing); if(editing) $("fDetails").focus(); }
+function setEdit(on){ editing = on; showNote(); applyEditState(); }
+function toggleEdit(){
+    if(GUIDE) return;
+    if(editing) pullFields();
+    setEdit(!editing);
+    if(editing){
+        if(exactNote(pages[cur]).trim()==="" && tplFor($("fType").value, lang)){ applyTemplate(); markDirty(); }
+        $("fDetails").focus();
+    }
+}
 function markDirty(){ dirty = true; $("btnSave").classList.add("dirty"); }
 
-/* ---------- NAVIGATION ---------- */
+function changeLang(v){
+    pullFields();                // keep what is typed in the old language
+    lang = (v === "en") ? "en" : "ta";
+    try{ localStorage.setItem(LANG_KEY, lang); }catch(e){}
+    render();
+}
+
+/* ---------------- NAVIGATION ---------------- */
 function goPrev(){
     if(cur === 0) return;
     pullFields(); cur--; render();
@@ -459,28 +791,60 @@ function newPage(){
     cur = pages.length-1;
     setEdit(true);
     render();
+    applyTemplate();
     markDirty();
     $("fDetails").focus();
 }
 function deletePage(){
     if(!editing) return;
-    if(!confirm("Indha page-ah delete pannalama?")) return;
+    if(!confirm(t("confirmDel"))) return;
     pages.splice(cur,1);
     if(!pages.length) pages.push(blankPage());
     cur = Math.min(cur, pages.length-1);
     render();
     markDirty();
-    setStatus("🗑️ Page deleted - Save pannunga");
+    setStatus(t("deleted"));
+}
+function goMenu(){
+    if(dirty && !confirm(t("confirmClose"))) return;
+    dirty = false;
+    window.location.href = "dashboard.html";
 }
 
-["fDate","fType","fDetails"].forEach(id=>{
-    $(id).addEventListener("input", markDirty);
-    $(id).addEventListener("change", markDirty);
+/* ---------------- EVENTS ---------------- */
+$("fDate").addEventListener("input", markDirty);
+$("fDate").addEventListener("change", markDirty);
+
+$("fType").addEventListener("change", ()=>{
+    if(!editing) return;
+    const oldType = pages[cur] ? pages[cur].type : "";
+    applyTemplate(oldType);
+    markDirty();
+});
+
+$("fDetails").addEventListener("input", ()=>{
+    if(!editing) return;
+    markDirty();
+    const p = pages[cur];
+    if(lang === "ta"){
+        p.detailsTa = $("fDetails").value;
+        p.enDirty = true;
+        scheduleTranslate();                 // Tamil typed -> English made automatically
+    }else{
+        p.details  = $("fDetails").value;
+        p.enManual = true;                   // admin wrote English by hand
+    }
+});
+
+window.addEventListener("online", ()=>{
+    const p = pages[cur];
+    if(editing && p && p.enDirty && !p.enManual) translateNow(p, false);
 });
 window.addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.returnValue=""; } });
 
-/* ---------- INIT ---------- */
+/* ---------------- INIT ---------------- */
 (async function init(){
+    applyLang();
     try{
         await new Promise(r=>{
             if(document.readyState==="complete") r();
@@ -496,16 +860,13 @@ window.addEventListener("beforeunload", e=>{ if(dirty){ e.preventDefault(); e.re
     render();
 
     if(GUIDE){
-        document.title = "GUIDE";
-        document.querySelector(".bk-title").textContent = "📖 GUIDE";
         ["btnEdit","btnNew","btnDel"].forEach(id => $(id).style.display = "none");
         $("btnSave").style.visibility = "hidden";      // keeps Back / Next in place
-        $("modeTag").textContent = "READ ONLY";
     }
 
-    if(!cloudOn()) setStatus("📴 Cloud Sync Disabled");
-    else if(window.supabaseClient) setStatus("☁️ Supabase Connected");
-    else setStatus("💾 Local Data");
+    if(!cloudOn()) setStatus(t("cloudOff"));
+    else if(window.supabaseClient) setStatus(t("sbOn"));
+    else setStatus(t("local"));
 })();
 </script>
 
