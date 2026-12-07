@@ -24,6 +24,11 @@
     .main-card.sskr-hidden .header-grid > div:nth-child(5),
     .main-card.sskr-hidden .row-grid .inp-sskr { display: none; }
 
+    .main-card.beam-hidden .header-grid,
+    .main-card.beam-hidden .row-grid { grid-template-columns: 25px 1.2fr 1.2fr 1fr 65px; }
+    .main-card.beam-hidden .header-grid > div:nth-child(4),
+    .main-card.beam-hidden .row-grid .inp-beam { display: none; }
+
     .main-card {
         width: 100%; max-width: 900px; margin: 0; background: #e6dfd0;
         border: 1px solid rgba(82, 110, 81, 0.15); border-radius: 20px;
@@ -451,6 +456,12 @@ function toggleSskrSettingsBtn() {
     const isSeersucker = val.indexOf('seersucker') !== -1;
 
     inlineSettings.style.display = isSeersucker ? 'block' : 'none';
+
+    const showBeam = isSeersucker || val.indexOf('dobby') !== -1 || val.indexOf('double cloth') !== -1;
+    if (mainCard) {
+        if (showBeam) mainCard.classList.remove('beam-hidden');
+        else mainCard.classList.add('beam-hidden');
+    }
 
     if (mainCard) {
         if (isSeersucker) mainCard.classList.remove('sskr-hidden');
