@@ -94,7 +94,7 @@ body{
 .header-bar h3{
     font-size:18px;
     color:#1A2421;
-    font-weight:800;
+    font-weight:900;
     text-transform:uppercase;
     letter-spacing:.5px;
 }
@@ -146,7 +146,7 @@ body{
     display:block;
     font-size:11px;
     font-weight:700;
-    color:#4A554A;
+    color:#1A2421;
     margin-bottom:6px;
 }
 
@@ -213,7 +213,7 @@ select:focus{
 
 .design-info-box div span,
 .weft-info-box div span{
-    color:#4A7C59;
+    color:#1A2421;
     font-weight:700;
 }
 
@@ -313,7 +313,10 @@ th{
 
 /* COUNT & COLOUR NEXT FONT SIZE */
 td.col-count,
-td.col-color{
+td.col-color,
+td.col-no,
+td.col-val,
+td.col-set{
     font-size:12px;
     font-weight:600;
 }
@@ -513,7 +516,7 @@ td.col-color{
     }
 
     .header-bar h3{
-        font-size:14px;
+        font-size:18px;
     }
 
     .preview-btn{
@@ -548,7 +551,10 @@ td.col-color{
     }
 
     td.col-count,
-    td.col-color{
+    td.col-color,
+    td.col-no,
+    td.col-val,
+    td.col-set{
         font-size:11px;
     }
 
@@ -699,7 +705,10 @@ td.col-color{
     }
 
     td.col-count,
-    td.col-color{
+    td.col-color,
+    td.col-no,
+    td.col-val,
+    td.col-set{
         font-size:12px !important;
     }
 
@@ -735,7 +744,7 @@ td.col-color{
     }
 
     .section-title{
-        background:#4A7C59 !important;
+        background:#888 !important;
         color:#FFFFFF !important;
         -webkit-print-color-adjust:exact !important;
         print-color-adjust:exact !important;
@@ -762,6 +771,39 @@ td.col-color{
         page-break-before:always;
         break-before:page;
     }
+}
+
+/* ALL TEXT BLACK + NUMBERS SAME STYLE AS COUNT (2/40 ccc) */
+.modal-body *:not(button):not(.section-title),
+table th, table td, table td *,
+.summary-box, .summary-box *,
+.design-info-box, .design-info-box *,
+.weft-info-box, .weft-info-box *,
+.company-header, .company-header * {
+    color:#000000 !important;
+}
+td.col-no b, td.col-val b, td.col-set b, td.col-set div,
+td.col-val .val-flex-top, td.col-val .val-flex-bottom {
+    font-weight:500 !important;
+}
+
+/* NUMBERS (NO / ENDS / SET) - LARGER & BOLDER */
+td.col-no, td.col-val, td.col-set {
+    font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    font-size:14px !important;
+    font-weight:500 !important;
+}
+td.col-no b, td.col-val b, td.col-set b, td.col-set div,
+td.col-val .val-flex-top, td.col-val .val-flex-bottom,
+td.col-val .val-text, td.col-no *, td.col-set * {
+    font-family:system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+    font-weight:500 !important;
+}
+@media(max-width:700px){
+    td.col-no, td.col-val, td.col-set { font-size:13px !important; }
+}
+@media print{
+    td.col-no, td.col-val, td.col-set { font-size:13px !important; }
 }
 </style>
 </head>
@@ -886,7 +928,7 @@ td.col-color{
     <div id="warpSection">
 
         <h3 class="section-title">
-            🧵 வார்ப் பேட்டர்ன் பிரிவ்யூ
+            🧵 வார்ப் டிசைன் 
         </h3>
 
         <div id="warpContainerWrapper">
@@ -900,7 +942,7 @@ td.col-color{
                             <th class="col-no">NO</th>
                             <th class="col-count">COUNT</th>
                             <th class="col-color">COLOUR</th>
-                            <th class="col-val">ENDS <br><span style="font-size: 8px; font-weight: normal;">BOTTOM / SSKR</span></th>
+                            <th class="col-val">ENDS <br><span style="font-size: 10px; font-weight: normal;">BOTTOM / SSKR</span></th>
                             <th class="col-set">SET</th>
                         </tr>
                     </thead>
@@ -932,7 +974,7 @@ td.col-color{
     <div id="weftSection">
 
         <h3 class="section-title">
-            🧶 வெப்ட் பேட்டர்ன் பிரிவ்யூ
+            🧶 வெப்ட் டிசைன் 
         </h3>
 
         <div
@@ -1985,7 +2027,10 @@ function renderSplitPreviewTable(
         let isTopBeam = false;
         if(type === "warp") {
             let checkStr = (cText + " " + clrText + " " + String(item.name || "") + " " + String(item.origName || "")).toLowerCase();
-            if(checkStr.includes("2/40") || checkStr.includes("40/2") || checkStr.includes("seer") || checkStr.includes("sskr") || checkStr.includes("top")) {
+            let savedBeam = String(item.beam || item.beamType || item.warpBeam || "").trim().toLowerCase();
+            if(savedBeam) {
+                isTopBeam = (savedBeam === "top beam" || savedBeam === "seer sucker");
+            } else if(checkStr.includes("2/40") || checkStr.includes("40/2") || checkStr.includes("seer") || checkStr.includes("sskr") || checkStr.includes("top")) {
                 isTopBeam = true;
             }
         }
@@ -2238,7 +2283,7 @@ function renderSplitPreviewTable(
         let hasTopBeam = patternTopEnds > 0;
 
         let endsDetail = hasTopBeam
-            ? ` <span style="color:#64748b; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#d97706;">${patternTopEnds} SSKR</span>)</span>`
+            ? ` <span style="color:#14908b; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#d90706;">${patternTopEnds} SSKR</span>)</span>`
             : "";
 
         summaryHtml += `
@@ -2438,7 +2483,7 @@ function openPreviewModal(){
                     style="
                         margin:0;
                         font-size:16px;
-                        color:#2F4F38;
+                        color:#2f4f38;
                     "
                 >
                     ${compName}
@@ -2461,7 +2506,7 @@ function openPreviewModal(){
                 'style="display:grid;"'
             )}
 
-            <div style="font-size:11px; font-weight:700; margin:4px 0;">
+            <div style="font-size:16px; font-weight:800; margin:4px 0;">
                 * WARP DESIGN *
             </div>
 
@@ -2469,7 +2514,7 @@ function openPreviewModal(){
 
             <div class="page-break"></div>
 
-            <div style="font-size:11px; font-weight:700; margin:4px 0;">
+            <div style="font-size:16px; font-weight:800; margin:4px 0;">
                 * WEFT DESIGN *
             </div>
             
