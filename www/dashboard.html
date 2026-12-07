@@ -2400,6 +2400,37 @@ function openPageInFrame(url){
     });
 })();
 
+/* ---- Android APK back button (Capacitor @capacitor/app) ----
+   1) sidebar/menu open -> close it
+   2) module page open -> dashboard home
+   3) dashboard home -> press back twice (within 2 sec) to exit */
+(function(){
+    const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if(!CapApp || typeof CapApp.addListener !== "function") return;
+    let lastBack = 0;
+    CapApp.addListener("backButton", function(){
+        const sidebar = document.getElementById("sidebarContainer");
+        if(sidebar && sidebar.classList.contains("active")){
+            sidebar.classList.remove("active");
+            const ov = document.getElementById("sidebarOverlay");
+            if(ov) ov.classList.remove("active");
+            return;
+        }
+        const f = document.getElementById("pageFrame");
+        if(f && f.style.display === "block"){
+            showDashboardHome();
+            return;
+        }
+        const now = Date.now();
+        if(now - lastBack < 2000){
+            CapApp.exitApp();
+        }else{
+            lastBack = now;
+            if(window.showNotification) window.showNotification("மீண்டும் Back அழுத்தினால் வெளியேறும்", "warning");
+        }
+    });
+})();
+
 function navigateToPage(pageUrl){
 
     if(!pageUrl)

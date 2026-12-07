@@ -772,18 +772,28 @@ window.firebaseSave = async function (key, data) {
         // QUEUE
         queueOfflineData(key, data);
 
-        // TRY SUPABASE
+        // TRY SUPABASE (BACKGROUND - UI waits only for local save)
         if (navigator.onLine) {
-            if (!window.supabaseClient) {
-                await initializeSupabase(false);
-            }
-            if (window.supabaseClient && window.supabaseConnected) {
-                const cloudSaved = await cloudSave(key, data);
-                if (cloudSaved) {
-                    window.showNotification("☁️ Supabase Cloud Saved ✓", "success");
-                    return true;
+            (async function () {
+                try {
+                    if (!window.supabaseClient) {
+                        await initializeSupabase(false);
+                    }
+                    if (window.supabaseClient && window.supabaseConnected) {
+                        const cloudSaved = await cloudSave(key, data);
+                        if (cloudSaved) {
+                            window.showNotification("☁️ Supabase Cloud Saved ✓", "success");
+                            return;
+                        }
+                    }
+                    window.showNotification("💾 Saved Locally — Cloud Pending", "warning");
+                } catch (e) {
+                    console.error("Background cloud save error:", key, e);
+                    window.showNotification("💾 Saved Locally — Cloud Pending", "warning");
                 }
-            }
+            })();
+            window.showNotification("💾 Saved ✓", "success");
+            return true;
         }
 
         // OFFLINE / CLOUD UNAVAILABLE
