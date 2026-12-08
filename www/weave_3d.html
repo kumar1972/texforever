@@ -315,6 +315,10 @@ input, select {
 .scroll-box > div.weft-entry-row {
     grid-template-columns: 28px 36px minmax(0, 1fr) 50px minmax(92px, 0.85fr);
 }
+.scroll-box > div.plain-row,
+.scroll-box > div.weft-entry-row.plain-row {
+    grid-template-columns: 28px 36px minmax(0, 1fr) 50px;
+}
 .weft-layer-select {
     width: 100%;
     min-width: 0;
@@ -335,6 +339,10 @@ input, select {
         padding: 4px;
     }
     .weft-layer-select { font-size: 0.56rem; }
+    .scroll-box > div.plain-row,
+    .scroll-box > div.weft-entry-row.plain-row {
+        grid-template-columns: 25px 32px minmax(0, 1fr) 44px;
+    }
 }
 
 .scroll-box label {
@@ -1425,6 +1433,7 @@ function renderUIWithData(w=[], f=[]) {
 
         let wRanges = activeDesignObj?.warpRanges || []; let fRanges = activeDesignObj?.weftRanges || [];
         let wh = ""; let fh = "";
+        const showLayerUI = isDoubleClothSimulation();
 
         for(let i=0; i<wc; i++) {
             let x = w[i] ? normLine(w[i], true) : { origName: "", color: "#ffffff", hex: "#ffffff", amount: 0, span: "", repeat: "", count: "", isSeer: false, shadeTag: "" };
@@ -1437,13 +1446,13 @@ function renderUIWithData(w=[], f=[]) {
             let countPrefix = countVal ? `<span style="color:#f59e0b; font-size:0.72rem; font-weight:bold; margin-right:5px;">[${escapeColourText(countVal)}]</span>` : "";
             let shadeTagBadge = x.shadeTag ? `<span class="shade-tag-badge" style="background:#2563eb;color:#fff;padding:1px 4px;border-radius:3px;font-size:0.58rem;margin-left:4px;">${escapeColourText(x.shadeTag)}</span>` : "";
 
-            wh += `<div>
+            wh += `<div${showLayerUI ? "" : ' class="plain-row"'}>
                 <label>W${i+1}</label>
                 <button type="button" class="yarn-color-btn" id="wBtn${i+1}" style="background:${x.hex};" onclick="openColourPickerForEntry('warp', ${i+1})"></button>
                 <div class="yarn-name-display" id="wNameDisp${i+1}" onclick="openColourPickerForEntry('warp', ${i+1})" title="${rawOrigName}">
                     ${countPrefix}<span class="col-name-label">${rawOrigName}</span>${shadeTagBadge}
                 </div>
-                <div class="yarn-beam-display" title="Beam: ${escapeColourText(x.beam || 'Not specified')}">${escapeColourText(x.beam || '—')}</div>
+                ${showLayerUI ? `<div class="yarn-beam-display" title="Beam: ${escapeColourText(x.beam || 'Not specified')}">${escapeColourText(x.beam || '—')}</div>` : ""}
                 ${pantoneRowHTML('warp', i+1)}
                 <input type="color" id="wC${i+1}" value="${x.hex}" data-orig-hex="${x.hex}" data-orig="${safeOrig}" data-tag="${escapeColourText(x.shadeTag)}" data-cnt="${escapeColourText(countVal)}" data-name="${escapeColourText(x.origName)}" data-seer="${x.isSeer?'1':'0'}" data-beam="${escapeColourText(x.beam || 'Auto')}" style="display:none;">
                 <input type="number" id="wE${i+1}" value="${x.amount||''}" min="0" inputmode="numeric" oninput="updateYarnSummary('warp'); autoRefresh3D();">
@@ -1465,7 +1474,7 @@ function renderUIWithData(w=[], f=[]) {
             let shadeTagBadge = x.shadeTag ? `<span class="shade-tag-badge" style="background:#2563eb;color:#fff;padding:1px 4px;border-radius:3px;font-size:0.58rem;margin-left:4px;">${escapeColourText(x.shadeTag)}</span>` : "";
 
             const rowLayer = w3dNormalizeClothLayer(x.clothLayer, i + 1);
-            fh += `<div class="weft-entry-row">
+            fh += `<div class="weft-entry-row${showLayerUI ? "" : " plain-row"}">
                 <label>Wft${i+1}</label>
                 <button type="button" class="yarn-color-btn" id="weftBtn${i+1}" style="background:${x.hex};" onclick="openColourPickerForEntry('weft', ${i+1})"></button>
                 <div class="yarn-name-display" id="weftNameDisp${i+1}" onclick="openColourPickerForEntry('weft', ${i+1})" title="${rawOrigName}">
@@ -1474,7 +1483,7 @@ function renderUIWithData(w=[], f=[]) {
                 ${pantoneRowHTML('weft', i+1)}
                 <input type="color" id="weftC${i+1}" value="${x.hex}" data-orig-hex="${x.hex}" data-orig="${safeOrig}" data-tag="${escapeColourText(x.shadeTag)}" data-cnt="${escapeColourText(countVal)}" data-name="${escapeColourText(x.origName)}" data-cloth-layer="${rowLayer}" style="display:none;">
                 <input type="number" id="weftP${i+1}" value="${x.amount||''}" min="0" inputmode="numeric" oninput="updateYarnSummary('weft'); autoRefresh3D();">
-                <select class="weft-layer-select" id="weftLayer${i+1}" aria-label="Weft ${i+1} cloth layer" onchange="updateWeftClothLayer(${i+1}, this.value)">
+                <select class="weft-layer-select"${showLayerUI ? "" : ' style="display:none;"'} id="weftLayer${i+1}" aria-label="Weft ${i+1} cloth layer" onchange="updateWeftClothLayer(${i+1}, this.value)">
                     <option value="top" ${rowLayer === 'top' ? 'selected' : ''}>Top Pick</option>
                     <option value="bottom" ${rowLayer === 'bottom' ? 'selected' : ''}>Bottom Pick</option>
                 </select>
