@@ -24,8 +24,8 @@ public class PrintPlugin extends Plugin {
     // Android system print (A4)
     @PluginMethod
     public void printHtml(PluginCall call) {
-        String html = call.getString("html", "");
-        String jobName = call.getString("jobName", "TexForever Print");
+        final String html = call.getString("html", "");
+        final String jobName = call.getString("jobName", "TexForever Print");
 
         if (html == null || html.isEmpty()) {
             call.reject("Print செய்ய HTML இல்லை");
@@ -33,36 +33,67 @@ public class PrintPlugin extends Plugin {
         }
 
         getActivity().runOnUiThread(() -> {
-            printWebView = new WebView(getContext());
-            printWebView.getSettings().setJavaScriptEnabled(true);
+            try {
+                final android.view.ViewGroup root =
+                        (android.view.ViewGroup) getActivity().getWindow().getDecorView();
 
-            printWebView.setWebViewClient(new WebViewClient() {
-                private boolean printed = false;
-
-                @Override
-                public void onPageFinished(WebView view, String url) {
-                    if (printed) return; // ஒரே முறை மட்டும் print
-                    printed = true;
-
-                    PrintManager pm = (PrintManager) getActivity()
-                            .getSystemService(Context.PRINT_SERVICE);
-                    if (pm == null) {
-                        call.reject("Print service கிடைக்கவில்லை");
-                        return;
-                    }
-
-                    PrintAttributes attrs = new PrintAttributes.Builder()
-                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                            .setResolution(new PrintAttributes.Resolution("r1", "print", 600, 600))
-                            .setMinMargins(new PrintAttributes.Margins(400, 400, 400, 400))
-                            .build();
-
-                    pm.print(jobName, view.createPrintDocumentAdapter(jobName), attrs);
-                    call.resolve();
+                // முந்தைய print WebView இருந்தா எடுத்துடு
+                if (printWebView != null) {
+                    try { root.removeView(printWebView); } catch (Exception ignore) {}
+                    try { printWebView.destroy(); } catch (Exception ignore) {}
                 }
-            });
 
-            printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+                printWebView = new WebView(getActivity());
+                printWebView.getSettings().setJavaScriptEnabled(true);
+
+                // Screen-ல attach பண்ணாத WebView-ல onPageFinished வராது -> 1x1 ஆக attach
+                root.addView(printWebView, new android.view.ViewGroup.LayoutParams(1, 1));
+
+                final boolean[] started = {false};
+                final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+                final Runnable doPrint = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (started[0]) return; // ஒரே முறை மட்டும் print
+                        started[0] = true;
+                        try {
+                            PrintManager pm = (PrintManager) getActivity()
+                                    .getSystemService(Context.PRINT_SERVICE);
+                            if (pm == null) {
+                                call.reject("Print service கிடைக்கவில்லை");
+                                return;
+                            }
+
+                            PrintAttributes attrs = new PrintAttributes.Builder()
+                                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                    .setResolution(new PrintAttributes.Resolution("r1", "print", 600, 600))
+                                    .setMinMargins(new PrintAttributes.Margins(400, 400, 400, 400))
+                                    .build();
+
+                            pm.print(jobName, printWebView.createPrintDocumentAdapter(jobName), attrs);
+                            call.resolve();
+                        } catch (Exception e) {
+                            call.reject("Print error: " + e.getMessage());
+                        }
+                    }
+                };
+
+                printWebView.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        // render ஆக சிறிது நேரம் கொடுத்து print
+                        handler.postDelayed(doPrint, 500);
+                    }
+                });
+
+                // onPageFinished வராட்டியும் 4 sec-ல print ஆகும்
+                handler.postDelayed(doPrint, 4000);
+
+                printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+            } catch (Exception e) {
+                call.reject("Print init error: " + e.getMessage());
+            }
         });
     }
 
