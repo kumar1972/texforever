@@ -174,6 +174,8 @@ window.PRINT_DEBUG = true; // print work aanadhum false aakkunga
 
 window.appPrint = async function (customContent, explicitJobName) {
 
+  if (window.PRINT_DEBUG) alert('DEBUG B: appPrint start aachu');
+
   const area = document.querySelector(
     '.main-card, .invoice-container, .print-area, #printable-section'
   ) || document.body;
@@ -230,12 +232,14 @@ window.appPrint = async function (customContent, explicitJobName) {
 
     try {
 
+      if (window.PRINT_DEBUG) alert('DEBUG C: plugin call pogudhu');
+
       await printPlugin.printHtml({
         html: html,
         jobName: jobName
       });
 
-      if (window.PRINT_DEBUG) alert('DEBUG: native print call mudinjadhu (dialog varanum)');
+      if (window.PRINT_DEBUG) alert('DEBUG D: native print call mudinjadhu (dialog varanum)');
 
     } catch (e) {
 
@@ -312,6 +316,8 @@ document.addEventListener("DOMContentLoaded", () => {
         btn.setAttribute('data-print-bound', 'true');
 
         btn.addEventListener('click', (e) => {
+
+          if (window.PRINT_DEBUG) alert('DEBUG A: Print button click kidaichadhu');
 
           e.preventDefault();
           e.stopPropagation();
