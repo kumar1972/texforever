@@ -46,8 +46,13 @@ public class PrintPlugin extends Plugin {
                 printWebView = new WebView(getActivity());
                 printWebView.getSettings().setJavaScriptEnabled(true);
 
-                // Screen-ல attach பண்ணாத WebView-ல onPageFinished வராது -> 1x1 ஆக attach
-                root.addView(printWebView, new android.view.ViewGroup.LayoutParams(1, 1));
+                // Screen-ல attach பண்ணாத WebView-ல onPageFinished வராது.
+                // 1x1 size-ல blank page வரலாம் -> screen size-ல attach பண்ணி, screen-க்கு வெளியே தள்ளுறோம்
+                android.util.DisplayMetrics dm = getActivity().getResources().getDisplayMetrics();
+                android.widget.FrameLayout.LayoutParams lp =
+                        new android.widget.FrameLayout.LayoutParams(dm.widthPixels, dm.heightPixels);
+                printWebView.setTranslationX(-2f * dm.widthPixels);
+                root.addView(printWebView, lp);
 
                 final boolean[] started = {false};
                 final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -83,12 +88,12 @@ public class PrintPlugin extends Plugin {
                     @Override
                     public void onPageFinished(WebView view, String url) {
                         // render ஆக சிறிது நேரம் கொடுத்து print
-                        handler.postDelayed(doPrint, 500);
+                        handler.postDelayed(doPrint, 1200);
                     }
                 });
 
-                // onPageFinished வராட்டியும் 4 sec-ல print ஆகும்
-                handler.postDelayed(doPrint, 4000);
+                // onPageFinished வராட்டியும் 5 sec-ல print ஆகும்
+                handler.postDelayed(doPrint, 5000);
 
                 printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
             } catch (Exception e) {
