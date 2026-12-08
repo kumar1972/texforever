@@ -170,6 +170,8 @@ function getPrintJobName(customContent, fallbackArea) {
   return heading || pageTitle || 'TEXFOREVER Print';
 }
 
+window.PRINT_DEBUG = true; // print work aanadhum false aakkunga
+
 window.appPrint = async function (customContent, explicitJobName) {
 
   const area = document.querySelector(
@@ -233,12 +235,23 @@ window.appPrint = async function (customContent, explicitJobName) {
         jobName: jobName
       });
 
+      if (window.PRINT_DEBUG) alert('DEBUG: native print call mudinjadhu (dialog varanum)');
+
     } catch (e) {
 
       alert('Print error: ' + (e.message || e));
 
     }
 
+    return;
+  }
+
+  // APK-kulla irundhum native print path-ku varalana, karanam kaattum
+  if (window.androidBridge || (cap && cap.getPlatform && cap.getPlatform() === 'android')) {
+    alert('Print debug -> Capacitor: ' + !!cap +
+          ', native: ' + !!(cap && cap.isNativePlatform && cap.isNativePlatform()) +
+          ', PrintPlugin: ' + !!printPlugin +
+          ', iframe: ' + (window !== window.top));
     return;
   }
 
