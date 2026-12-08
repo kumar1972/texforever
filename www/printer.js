@@ -215,7 +215,14 @@ window.appPrint = async function (customContent, explicitJobName) {
     return;
   }
     // 2. Android APK (Capacitor)
+  // Capacitor bridge iframe-la irundhu varra call-ai ignore pannum,
+  // adhanaala top (main) window-oda Capacitor-a use pannuvom
   let cap = window.Capacitor;
+  try {
+    if (window.top && window.top !== window && window.top.Capacitor) {
+      cap = window.top.Capacitor;
+    }
+  } catch (e) {}
   if (!cap) { try { cap = window.parent && window.parent.Capacitor; } catch (e) {} }
 
   const printPlugin = cap && (
