@@ -1796,3 +1796,22 @@ if ("serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)) 
         });
     });
 }
+
+/* ---- APK: direct window.print() calls -> native PrintPlugin (via appPrint) ---- */
+(function () {
+    try {
+        var cap = window.Capacitor;
+        if (!(cap && cap.isNativePlatform && cap.isNativePlatform())) return;
+        if (!((cap.Plugins && cap.Plugins.PrintPlugin) || cap.registerPlugin)) return;
+        var originalPrint = window.print ? window.print.bind(window) : function () {};
+        window.print = function () {
+            if (typeof window.appPrint === "function") {
+                window.appPrint();
+            } else {
+                originalPrint();
+            }
+        };
+    } catch (e) {
+        console.error("Print override error:", e);
+    }
+})();

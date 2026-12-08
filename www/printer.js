@@ -211,19 +211,24 @@ window.appPrint = async function (customContent, explicitJobName) {
     return;
   }
     // 2. Android APK (Capacitor)
-  const cap = window.Capacitor;
+  let cap = window.Capacitor;
+  if (!cap) { try { cap = window.parent && window.parent.Capacitor; } catch (e) {} }
+
+  const printPlugin = cap && (
+    (cap.Plugins && cap.Plugins.PrintPlugin) ||
+    (cap.registerPlugin && cap.registerPlugin('PrintPlugin'))
+  );
 
   if (
     cap &&
     cap.isNativePlatform &&
     cap.isNativePlatform() &&
-    cap.Plugins &&
-    cap.Plugins.PrintPlugin
+    printPlugin
   ) {
 
     try {
 
-      await cap.Plugins.PrintPlugin.printHtml({
+      await printPlugin.printHtml({
         html: html,
         jobName: jobName
       });
