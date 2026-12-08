@@ -480,54 +480,20 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
             return matrix;
         };
 
-        add("adv_02_plain", "02 Shaft | Balanced Plain Weave", 2, "(1-2)", [[1,0],[0,1]], "Foundation");
-        add("adv_02_basket", "02 Shaft | Extended Basket Rib", 2, "(1-4)", [[1,1],[1,1],[0,0],[0,0]], "Texture");
-        add("adv_03_twill", "03 Shaft | 2/1 Steep Twill", 3, "(1-3)", twill(3,2), "Twill");
-        add("adv_03_reverse", "03 Shaft | Reversed 1/2 Twill", 3, "(1-3)", twill(3,1), "Twill");
-        add("adv_04_twill", "04 Shaft | 2/2 Broken Twill", 4, "(1-4)", brokenTwill(4,2), "Twill");
-        add("adv_04_diamond", "04 Shaft | Diamond Twill", 4, "(1-8)", [
-            [1,1,0,0],[1,0,0,1],[0,0,1,1],[0,1,1,0],
-            [0,0,1,1],[0,1,1,0],[1,1,0,0],[1,0,0,1]
-        ], "Decorative");
-        add("adv_05_twill", "05 Shaft | 3/2 Steep Twill", 5, "(1-5)", twill(5,3), "Twill");
-        add("adv_05_satin", "05 Shaft | Regular 5-End Satin (M2)", 5, "(1-5)", satin(5,2), "Satin");
-        add("adv_06_twill", "06 Shaft | 3/3 Broken Twill", 6, "(1-6)", brokenTwill(6,3), "Twill");
-        add("adv_06_satin", "06 Shaft | 5-End Float Satin (M5)", 6, "(1-6)", satin(6,5), "Satin");
-        add("adv_07_twill", "07 Shaft | 5/2 Steep Twill", 7, "(1-7)", twill(7,5), "Twill");
-        add("adv_07_satin", "07 Shaft | Regular 7-End Satin (M3)", 7, "(1-7)", satin(7,3), "Satin");
-        add("adv_08_twill", "08 Shaft | 5/3 Steep Twill", 8, "(1-8)", twill(8,5), "Twill");
-        add("adv_08_satin", "08 Shaft | Regular 8-End Satin (M3)", 8, "(1-8)", satin(8,3), "Satin");
-        add("adv_08_honeycomb", "08 Shaft | Honeycomb Texture", 8, "(1-8)", [
-            [1,0,0,0,0,0,0,1],[1,1,0,0,0,0,1,1],[1,1,1,0,0,1,1,1],[1,1,1,1,1,1,1,1],
-            [1,1,1,0,0,1,1,1],[1,1,0,0,0,0,1,1],[1,0,0,0,0,0,0,1],[0,1,1,1,1,1,1,0]
-        ], "Texture");
-        add("adv_09_twill", "09 Shaft | 5/4 Diamond Twill", 9, "(1-9)", twill(9,5), "Twill");
-        add("adv_09_satin", "09 Shaft | Regular 9-End Satin (M2)", 9, "(1-9)", satin(9,2), "Satin");
-        add("adv_10_twill", "10 Shaft | 6/4 Steep Twill", 10, "(1-10)", twill(10,6), "Twill");
-        add("adv_10_satin", "10 Shaft | Regular 10-End Satin (M3)", 10, "(1-10)", satin(10,3), "Satin");
-        add("adv_10_crepe", "10 Shaft | Broken Crepe Texture", 10, "(1-10)", brokenTwill(10,4), "Texture");
-        add("adv_11_twill", "11 Shaft | 6/5 Twill", 11, "(1-11)", twill(11,6), "Twill");
-        add("adv_11_satin", "11 Shaft | Regular 11-End Satin (M3)", 11, "(1-11)", satin(11,3), "Satin");
-        add("adv_12_twill", "12 Shaft | 8/4 Steep Twill", 12, "(1-12)", twill(12,8), "Twill");
-        add("adv_12_satin", "12 Shaft | Regular 12-End Satin (M5)", 12, "(1-12)", satin(12,5), "Satin");
-        add("adv_12_honeycomb", "12 Shaft | Extended Honeycomb", 12, "(1-12)", [
-            [1,0,0,0,0,0,0,0,0,0,0,1],[1,1,0,0,0,0,0,0,0,0,1,1],
-            [1,1,1,0,0,0,0,0,0,1,1,1],[1,1,1,1,0,0,0,0,1,1,1,1],
-            [1,1,1,1,1,0,0,1,1,1,1,1],[1,1,1,1,1,1,1,1,1,1,1,1],
-            [1,1,1,1,1,0,0,1,1,1,1,1],[1,1,1,1,0,0,0,0,1,1,1,1],
-            [1,1,1,0,0,0,0,0,0,1,1,1],[1,1,0,0,0,0,0,0,0,0,1,1],
-            [1,0,0,0,0,0,0,0,0,0,0,1],[0,1,1,1,1,1,1,1,1,1,1,0]
-        ], "Texture");
-        add("adv_13_twill", "13 Shaft | 7/6 Pointed Twill", 13, "(1-13)", brokenTwill(13,7), "Twill");
-        add("adv_13_satin", "13 Shaft | Regular 13-End Satin (M5)", 13, "(1-13)", satin(13,5), "Satin");
-        add("adv_14_twill", "14 Shaft | 9/5 Steep Twill", 14, "(1-14)", twill(14,9), "Twill");
-        add("adv_14_satin", "14 Shaft | Regular 14-End Satin (M5)", 14, "(1-14)", satin(14,5), "Satin");
-        add("adv_14_broken", "14 Shaft | Advanced Broken Twill", 14, "(1-14)", brokenTwill(14,7), "Texture");
-        add("dbl_08_11", "DOUBLE CLOTH | 08 Shaft | 1:1 Interchange Stitch", 8, "(1-8)", doubleCloth(8,4), "Double Cloth");
-        add("dbl_10_pocket", "DOUBLE CLOTH | 10 Shaft | Pocket / Tubular", 10, "(1-10)", doubleCloth(10,5), "Double Cloth");
-        add("dbl_12_21", "DOUBLE CLOTH | 12 Shaft | 2:1 Pick Ratio", 12, "(1-12)", doubleCloth(12,8), "Double Cloth");
-        add("dbl_14_rev", "DOUBLE CLOTH | 14 Shaft | Reversible 1:1", 14, "(1-14)", doubleCloth(14,7), "Double Cloth");
-
+        add("adv_04_plain", "04 Shaft | Balanced Plain Weave", 4, "(1-2)", [[1,0,1,0],[0,1,0,1]], "Foundation");
+add("adv_02_basket", "02 Shaft | 2/2 Basket Weave", 2, "(1-4)", [[1,1,0,0],[1,1,0,0],[0,0,1,1],[0,0,1,1]], "Texture");
+add("adv_03_twill", "03 Shaft | 2/1 Twill", 3, "(1-3)", twill(3,2), "Twill");
+add("adv_03_reverse", "03 Shaft | Reversed 1/2 Twill", 3, "(1-3)", twill(3,1), "Twill");
+add("adv_04_twill", "04 Shaft | 2/2 Broken Twill", 4, "(1-4)", brokenTwill(4,2), "Twill");
+add("adv_04_diamond", "04 Shaft | Pointed Diamond Twill", 4, "(1-6)", [
+    [1,1,0,0,0,1],
+    [0,1,1,0,1,1],
+    [0,0,1,1,1,0],
+    [1,0,0,1,0,0],
+    [0,0,1,1,1,0],
+    [0,1,1,0,1,1]
+], "Decorative");
+        
         return designs;
     })();
 
@@ -1683,14 +1649,11 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const fullPickSeq = expandEditorPickSeq(mRows, pickFormula);
 
         const maxVisibleThreads = Math.max(16, Math.floor(W / 4));
-        const stepX = fullWarpSeq.length > maxVisibleThreads ? (fullWarpSeq.length / maxVisibleThreads) : 1;
-        const stepY = fullPickSeq.length > maxVisibleThreads ? (fullPickSeq.length / maxVisibleThreads) : 1;
-
-        const warpSeq = stepX > 1
-            ? Array.from({ length: maxVisibleThreads }, (_, i) => fullWarpSeq[Math.min(fullWarpSeq.length - 1, Math.floor(i * stepX))])
+        const warpSeq = fullWarpSeq.length > maxVisibleThreads
+            ? fullWarpSeq.slice(0, maxVisibleThreads)
             : fullWarpSeq;
-        const pickSeq = stepY > 1
-            ? Array.from({ length: maxVisibleThreads }, (_, i) => fullPickSeq[Math.min(fullPickSeq.length - 1, Math.floor(i * stepY))])
+        const pickSeq = fullPickSeq.length > maxVisibleThreads
+            ? fullPickSeq.slice(0, maxVisibleThreads)
             : fullPickSeq;
 
         const rows = pickSeq.length;
@@ -2104,16 +2067,19 @@ body.full-graph-mode .matrix-grid-container{flex:1;height:auto;max-height:none;}
         const endPlan = buildWarpEndPlan(totalEnds, dentArr, drawArr);
         const topWarpEnds = endPlan.filter(x => x.layer === "top").length;
         const bottomWarpEnds = endPlan.filter(x => x.layer === "bottom").length;
+        const dcSource = activeWarpEntryData || activeDesignObj || {};
+        const isDoubleClothDesign = dcSource.isDoubleCloth === true ||
+            [dcSource.construction, dcSource.fabricType, dcSource.weaveType].some(v => String(v ?? "").trim().toLowerCase() === "double cloth");
 
         resultContainer.innerHTML = `
           <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Total Warp Ends</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${totalEnds}</span></div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Top Cloth Warp Ends</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${topWarpEnds}</span></div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Bottom Cloth Warp Ends</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${bottomWarpEnds}</span></div>
+          ${isDoubleClothDesign ? `<div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Top Cloth Warp Ends</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${topWarpEnds}</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Bottom Cloth Warp Ends</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${bottomWarpEnds}</span></div>` : ""}
           <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Required Dents</b><span style="font-size:14px;font-weight:800;color:#2F4F38;">${dentsUsed}</span></div>
           <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #E2E8E2;padding-bottom:8px;"><b>Missing / Empty Dents</b><span style="color:#D97706;font-size:14px;font-weight:800;">${emptyDents}</span></div>
           <div style="display:flex;justify-content:space-between;margin-bottom:10px;"><b>Frames Required</b><span style="font-size:14px;font-weight:800;color:#10B981;">${framesRequired}</span></div>
           <div style="font-size:11px;color:#4A554A;margin-top:15px;line-height:1.6;background:#fff;padding:12px;border-radius:8px;border:1px solid #D1DED1;font-weight:600;">
-            <b style="color:#2F4F38;">Double Cloth Warp Order:</b> Top 1 → Bottom 1 → Top 2 → Bottom 2<br><br><b style="color:#2F4F38;">Denting Logic:</b> ${dentArr.join(", ")}<br><br><b style="color:#2F4F38;">Drawing Logic:</b> ${drawArr.join(", ")}
+            ${isDoubleClothDesign ? `<b style="color:#2F4F38;">Double Cloth Warp Order:</b> Top 1 → Bottom 1 → Top 2 → Bottom 2<br><br>` : ""}<b style="color:#2F4F38;">Denting Logic:</b> ${dentArr.join(", ")}<br><br><b style="color:#2F4F38;">Drawing Logic:</b> ${drawArr.join(", ")}
           </div>`;
     }
 
