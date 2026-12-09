@@ -805,6 +805,54 @@ td.col-val .val-text, td.col-no *, td.col-set * {
 @media print{
     td.col-no, td.col-val, td.col-set { font-size:13px !important; }
 }
+
+/* BLACK & WHITE PRINT (no colours) */
+#previewContent .table-container{border:0.4px solid #E2E2E2 !important;background:#FFFFFF !important;}
+#previewContent th{background:#FFFFFF !important;color:#000000 !important;border-top:0.4px solid #E2E2E2 !important;border-bottom:2px solid #000000 !important;}
+#previewContent td{color:#000000 !important;}
+#previewContent .col-set{border-left:1px dashed #000000 !important;}
+#previewContent .col-set.col-set-n{border-left:none !important;}
+#previewContent .dash-sep{color:#000000 !important;}
+#previewContent .dot-leader,
+#previewContent .dot-leader-left,
+#previewContent .dot-leader-end-short{border-bottom:2px dotted #000000 !important;}
+#previewContent .val-flex-top,
+#previewContent .val-flex-bottom,
+#previewContent .val-text{color:#000000 !important;}
+#previewContent .design-info-box,
+#previewContent .weft-info-box{background:#FFFFFF !important;border:1px solid #000000 !important;color:#000000 !important;}
+#previewContent .design-info-box div span,
+#previewContent .weft-info-box div span{color:#000000 !important;}
+#previewContent #hdrDesign,
+#previewContent #weftHdrDesign{color:#000000 !important;}
+#previewContent .section-title{background:#FFFFFF !important;color:#000000 !important;border:1px solid #000000 !important;filter:grayscale(1) !important;}
+#previewContent .summary-box{background:#FFFFFF !important;color:#000000 !important;border:1px dashed #000000 !important;}
+#previewContent .summary-box .line-1{border-bottom:1px dashed #000000 !important;}
+#previewContent .summary-box b{color:#000000 !important;}
+@media print{
+.table-container{border:0.4px solid #E2E2E2 !important;background:#FFFFFF !important;}
+th{background:#FFFFFF !important;color:#000000 !important;border-top:0.4px solid #E2E2E2 !important;border-bottom:2px solid #000000 !important;}
+td{color:#000000 !important;}
+.col-set{border-left:1px dashed #000000 !important;}
+.col-set.col-set-n{border-left:none !important;}
+.dash-sep{color:#000000 !important;}
+.dot-leader,
+.dot-leader-left,
+.dot-leader-end-short{border-bottom:2px dotted #000000 !important;}
+.val-flex-top,
+.val-flex-bottom,
+.val-text{color:#000000 !important;}
+.design-info-box,
+.weft-info-box{background:#FFFFFF !important;border:1px solid #000000 !important;color:#000000 !important;}
+.design-info-box div span,
+.weft-info-box div span{color:#000000 !important;}
+#hdrDesign,
+#weftHdrDesign{color:#000000 !important;}
+.section-title{background:#FFFFFF !important;color:#000000 !important;border:1px solid #000000 !important;filter:grayscale(1) !important;}
+.summary-box{background:#FFFFFF !important;color:#000000 !important;border:1px dashed #000000 !important;}
+.summary-box .line-1{border-bottom:1px dashed #000000 !important;}
+.summary-box b{color:#000000 !important;}
+}
 </style>
 </head>
 
@@ -904,7 +952,7 @@ td.col-val .val-text, td.col-no *, td.col-set * {
         </div>
 
         <div>
-            வகை:
+           நெசவு வகை:
             <span id="hdrType">-</span>
         </div>
 
@@ -1877,8 +1925,8 @@ function printBracketCell(node, rowsCount, total, isFirstCol){
         ? "X " + node.set
         : (Math.round((total / node.set) * 100) / 100) + " X " + node.set + " = " + total;
     return '<td rowspan="' + rowsCount + '" class="col-set' + (isFirstCol ? '' : ' col-set-n') + '" style="position:relative;vertical-align:middle;text-align:left;white-space:nowrap;width:1%;">'
-        + '<div style="position:absolute;left:4px;top:4px;bottom:4px;width:7px;border:1.5px solid #4A7C59;border-left:none;border-radius:0 7px 7px 0;"></div>'
-        + '<div style="position:absolute;left:11px;top:50%;width:5px;border-top:1.5px solid #4A7C59;"></div>'
+        + '<div style="position:absolute;left:4px;top:4px;bottom:4px;width:7px;border:1.5px solid #000000;border-left:none;border-radius:0 7px 7px 0;"></div>'
+        + '<div style="position:absolute;left:11px;top:50%;width:5px;border-top:1.5px solid #000000;"></div>'
         + '<div style="margin-left:22px;font-weight:700;line-height:1.15;color:#000;">' + label + '</div></td>';
 }
 
@@ -2283,7 +2331,7 @@ function renderSplitPreviewTable(
         let hasTopBeam = patternTopEnds > 0;
 
         let endsDetail = hasTopBeam
-            ? ` <span style="color:#14908b; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#d90706;">${patternTopEnds} SSKR</span>)</span>`
+            ? ` <span style="color:#000000; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#000000;">${patternTopEnds} SSKR</span>)</span>`
             : "";
 
         summaryHtml += `
@@ -2343,8 +2391,14 @@ function buildTableRowsHtml(rows){
     }
 
     let html = "";
+    let prevCountShown = null;
 
     rows.forEach(function(r){
+
+        let countDisplay = (prevCountShown !== null && r.count === prevCountShown && r.count !== "-")
+            ? ",,"
+            : r.count;
+        prevCountShown = r.count;
 
         let valDisplay = `<b>${r.val}</b>`;
         if(r.type === "warp"){
@@ -2353,7 +2407,7 @@ function buildTableRowsHtml(rows){
                     ? `<div class="dot-leader-end-short"></div>` 
                     : `<div class="no-dot-end-space"></div>`;
                 valDisplay = `
-                    <div class="val-flex-top" style="color:#8b5cf6 !important;">
+                    <div class="val-flex-top" style="color:#000000 !important;">
                         <div class="dot-leader-left"></div>
                         <span class="val-text"><b>${r.val}</b></span>${afterDot}
                     </div>
@@ -2363,7 +2417,7 @@ function buildTableRowsHtml(rows){
                     ? `<div class="dot-leader"></div>` 
                     : ``;
                 valDisplay = `
-                    <div class="val-flex-bottom" style="color:#1E2B23;">
+                    <div class="val-flex-bottom" style="color:#000000;">
                         <span class="val-text"><b>${r.val}</b></span>
                         ${afterDot}
                     </div>
@@ -2383,7 +2437,7 @@ function buildTableRowsHtml(rows){
 
                 <td class="col-count">
 
-                    ${r.count}
+                    ${countDisplay}
 
                 </td>
 
@@ -2474,7 +2528,7 @@ function openPreviewModal(){
                 style="
                     text-align:center;
                     margin-bottom:8px;
-                    border-bottom:2px solid #4A7C59;
+                    border-bottom:2px solid #000000;
                     padding-bottom:5px;
                 "
             >
@@ -2483,7 +2537,7 @@ function openPreviewModal(){
                     style="
                         margin:0;
                         font-size:16px;
-                        color:#2f4f38;
+                        color:#000000;
                     "
                 >
                     ${compName}
@@ -2493,7 +2547,7 @@ function openPreviewModal(){
                     style="
                         margin:2px 0 0;
                         font-size:9px;
-                        color:#4A554A;
+                        color:#000000;
                     "
                 >
                     ${compAddr}
