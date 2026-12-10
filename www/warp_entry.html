@@ -1678,5 +1678,114 @@ document.addEventListener('click', function(e) {
     }
   }
 </script>
+<!-- Searchable Design Number dropdown (added) -->
+<script>
+(function () {
+    var sel = document.getElementById('designNo');
+    if (!sel) return;
+
+    var st = document.createElement('style');
+    st.textContent =
+        '.sd-wrap{position:relative;flex:1;min-width:0;}' +
+        '.sd-wrap input{width:100%;padding-right:30px;}' +
+        '.sd-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:10px;color:#4A554A;}' +
+        '.sd-list{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:240px;overflow-y:auto;background:#fff;border:1px solid #D1DED1;border-radius:8px;box-shadow:0 8px 20px rgba(30,43,35,.2);z-index:9999;}' +
+        '.sd-item{padding:11px 14px;font-size:12px;font-weight:600;color:#1E2B23;cursor:pointer;border-bottom:1px solid #EEF3EE;}' +
+        '.sd-item:last-child{border-bottom:none;}' +
+        '.sd-item:hover,.sd-item.sd-active{background:#E6F0E8;}' +
+        '.sd-empty{padding:11px 14px;font-size:12px;color:#888;}';
+    document.head.appendChild(st);
+
+    var wrap = document.createElement('div'); wrap.className = 'sd-wrap';
+    var box = document.createElement('input');
+    box.type = 'text'; box.autocomplete = 'off'; box.placeholder = 'Select Design No';
+    var arrow = document.createElement('span'); arrow.className = 'sd-arrow'; arrow.textContent = '▼';
+    var list = document.createElement('div'); list.className = 'sd-list';
+    wrap.appendChild(box); wrap.appendChild(arrow); wrap.appendChild(list);
+    sel.parentNode.insertBefore(wrap, sel);
+    sel.style.display = 'none';
+
+    var valDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    function showSelected() {
+        var o = sel.options[sel.selectedIndex];
+        box.value = (o && o.value) ? o.textContent : '';
+    }
+    Object.defineProperty(sel, 'value', {
+        configurable: true,
+        get: function () { return valDesc.get.call(sel); },
+        set: function (v) { valDesc.set.call(sel, v); showSelected(); }
+    });
+    sel.addEventListener('change', showSelected);
+
+    function render(filter) {
+        var f = (filter || '').toLowerCase().trim();
+        list.innerHTML = '';
+        var count = 0;
+        Array.prototype.forEach.call(sel.options, function (o) {
+            if (!o.value) return;
+            if (f && o.textContent.toLowerCase().indexOf(f) === -1) return;
+            var d = document.createElement('div');
+            d.className = 'sd-item' + (o.value === sel.value ? ' sd-active' : '');
+            d.textContent = o.textContent;
+            d.addEventListener('mousedown', function (e) { e.preventDefault(); pick(o.value); });
+            list.appendChild(d); count++;
+        });
+        if (!count) { var e = document.createElement('div'); e.className = 'sd-empty'; e.textContent = 'No design found'; list.appendChild(e); }
+    }
+    function open(filter) { render(filter); list.style.display = 'block'; }
+    function close() { list.style.display = 'none'; }
+    function pick(v) {
+        sel.value = v;
+        close();
+        box.blur();
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    box.addEventListener('focus', function () { box.select(); open(''); });
+    box.addEventListener('click', function () { if (list.style.display === 'none') open(''); });
+    box.addEventListener('input', function () { open(box.value); });
+    box.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var first = list.querySelector('.sd-item');
+            if (first) {
+                var m = Array.prototype.find.call(sel.options, function (o) { return o.textContent === first.textContent; });
+                if (m) pick(m.value);
+            }
+        } else if (e.key === 'Escape') { close(); showSelected(); box.blur(); }
+    });
+    box.addEventListener('blur', function () { close(); showSelected(); });
+
+    showSelected();
+    setTimeout(showSelected, 500);
+})();
+</script>
+<!-- Saved list search (added) -->
+<script>
+(function () {
+    var tbody = document.getElementById('savedPatternsBody');
+    if (!tbody) return;
+    var cont = tbody.closest('.table-container');
+    if (!cont) return;
+
+    var bar = document.createElement('div');
+    bar.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;padding:0 0 10px 0;';
+    var box = document.createElement('input');
+    box.type = 'text'; box.autocomplete = 'off'; box.placeholder = '🔍 Search design no...';
+    bar.appendChild(box);
+    cont.parentNode.insertBefore(bar, cont);
+
+    function apply() {
+        var f = box.value.toLowerCase().trim();
+        Array.prototype.forEach.call(tbody.rows, function (r) {
+            var t = r.cells[0] ? r.cells[0].textContent.toLowerCase() : '';
+            r.style.display = (!f || t.indexOf(f) !== -1) ? '' : 'none';
+        });
+    }
+    box.addEventListener('input', apply);
+    new MutationObserver(apply).observe(tbody, { childList: true });
+    apply();
+})();
+</script>
 </body>
 </html>

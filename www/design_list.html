@@ -399,5 +399,105 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 });
 </script>
+<!-- Searchable Design dropdown (added) -->
+<script>
+(function () {
+    var listC = document.getElementById('listContainer');
+    if (!listC) return;
+
+    var st = document.createElement('style');
+    st.textContent =
+        '.sd-wrap{position:relative;width:100%;}' +
+        '.sd-wrap input{width:100%;padding:12px 30px 12px 14px;border-radius:8px;border:1px solid #D1DED1;background:#fff;color:#1E2B23;font-size:12px;font-weight:600;outline:none;}' +
+        '.sd-wrap input:focus{border-color:#4A7C59;box-shadow:0 0 0 3px rgba(74,124,89,.15);}' +
+        '.sd-arrow{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:10px;color:#4A554A;}' +
+        '.sd-list{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:240px;overflow-y:auto;background:#fff;border:1px solid #D1DED1;border-radius:8px;box-shadow:0 8px 20px rgba(30,43,35,.2);z-index:9999;}' +
+        '.sd-item{padding:11px 14px;font-size:12px;font-weight:600;color:#1E2B23;cursor:pointer;border-bottom:1px solid #EEF3EE;}' +
+        '.sd-item:last-child{border-bottom:none;}' +
+        '.sd-item:hover,.sd-item.sd-active{background:#E6F0E8;}' +
+        '.sd-empty{padding:11px 14px;font-size:12px;color:#888;}' +
+        '@media print{.sd-wrap{display:none !important;}}';
+    document.head.appendChild(st);
+
+    var wrap = document.createElement('div'); wrap.className = 'sd-wrap';
+    var box = document.createElement('input');
+    box.type = 'text'; box.autocomplete = 'off'; box.placeholder = 'Select Design No (search)';
+    var arrow = document.createElement('span'); arrow.className = 'sd-arrow'; arrow.textContent = '▼';
+    var list = document.createElement('div'); list.className = 'sd-list';
+    wrap.appendChild(box); wrap.appendChild(arrow); wrap.appendChild(list);
+    listC.parentNode.insertBefore(wrap, listC);
+
+    var exact = false;
+
+    function designCol(table) {
+        var ths = table.querySelectorAll('thead th');
+        for (var i = 0; i < ths.length; i++) {
+            if (ths[i].textContent.trim().toLowerCase().indexOf('design') === 0) return i;
+        }
+        return -1;
+    }
+    function rowsInfo() {
+        var t = listC.querySelector('table');
+        if (!t) return [];
+        var c = designCol(t);
+        if (c < 0) return [];
+        var out = [];
+        Array.prototype.forEach.call(t.querySelectorAll('tbody tr'), function (r) {
+            var cell = r.cells[c];
+            out.push({ row: r, name: cell ? cell.textContent.trim() : '' });
+        });
+        return out;
+    }
+    function applyFilter() {
+        var f = box.value.toLowerCase().trim();
+        rowsInfo().forEach(function (x) {
+            var n = x.name.toLowerCase();
+            var show = !f || (exact ? n === f : n.indexOf(f) !== -1);
+            x.row.style.display = show ? '' : 'none';
+        });
+    }
+    function render(filterText) {
+        var f = (filterText || '').toLowerCase().trim();
+        list.innerHTML = '';
+        var seen = {}, count = 0;
+        var all = document.createElement('div');
+        all.className = 'sd-item'; all.textContent = 'All Designs';
+        all.addEventListener('mousedown', function (e) { e.preventDefault(); pick(''); });
+        list.appendChild(all);
+        rowsInfo().forEach(function (x) {
+            if (!x.name || seen[x.name]) return;
+            if (f && x.name.toLowerCase().indexOf(f) === -1) return;
+            seen[x.name] = 1; count++;
+            var d = document.createElement('div');
+            d.className = 'sd-item' + (exact && x.name.toLowerCase() === box.value.toLowerCase().trim() ? ' sd-active' : '');
+            d.textContent = x.name;
+            d.addEventListener('mousedown', function (e) { e.preventDefault(); pick(x.name); });
+            list.appendChild(d);
+        });
+        if (!count) { var e = document.createElement('div'); e.className = 'sd-empty'; e.textContent = 'No design found'; list.appendChild(e); }
+    }
+    function open(f) { render(f); list.style.display = 'block'; }
+    function close() { list.style.display = 'none'; }
+    function pick(name) {
+        box.value = name; exact = !!name;
+        applyFilter(); close(); box.blur();
+    }
+
+    box.addEventListener('focus', function () { box.select(); open(''); });
+    box.addEventListener('click', function () { if (list.style.display === 'none') open(''); });
+    box.addEventListener('input', function () { exact = false; applyFilter(); open(box.value); });
+    box.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            var items = list.querySelectorAll('.sd-item');
+            var first = items.length > 1 ? items[1] : null;
+            if (first && box.value.trim()) pick(first.textContent); else { close(); box.blur(); }
+        } else if (e.key === 'Escape') { close(); box.blur(); }
+    });
+    box.addEventListener('blur', function () { close(); });
+
+    new MutationObserver(applyFilter).observe(listC, { childList: true });
+})();
+</script>
 </body>
 </html>
