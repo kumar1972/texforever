@@ -2609,6 +2609,7 @@ function w3dInterleaveDoubleClothWeft(weftArr, infoArr, layerArr){
     });
     const top = [], bottom = [];
     normalized.forEach((layer, index) => (layer === "top" ? top : bottom).push(index));
+    w3dBalanceDoubleClothRepeat(top, bottom);
     const order = [];
     let t = 0, b = 0;
     while(t < top.length || b < bottom.length){
@@ -2657,6 +2658,18 @@ function w3dNormalizeBeamLayer(value){
     return "legacy";
 }
 
+// Double Cloth repeat balance: when Top and Bottom cloth have different repeat
+// sizes (e.g. Top 120 / Bottom 60), the shorter layer is repeated (in place) up to the
+// LCM so both layers finish their repeat together (Top 120 / Bottom 60 x2 = 120).
+function w3dBalanceDoubleClothRepeat(topIdx, bottomIdx){
+    if(!topIdx.length || !bottomIdx.length || topIdx.length === bottomIdx.length) return;
+    const gcd = (a, b) => b ? gcd(b, a % b) : a;
+    const L = topIdx.length / gcd(topIdx.length, bottomIdx.length) * bottomIdx.length;
+    if(L > 20000) return;
+    const tile = arr => { const n = arr.length; for(let k = n; k < L; k++) arr.push(arr[k % n]); };
+    tile(topIdx); tile(bottomIdx);
+}
+
 // Double Cloth warp logic: preserve Warp Entry / denting end order.
 function w3dDoubleClothOrder(layerArr){
     // Simulation order: Top end 1, Bottom end 1, Top end 2, Bottom end 2.
@@ -2666,6 +2679,7 @@ function w3dDoubleClothOrder(layerArr){
         if(layer === "top") top.push(index);
         else if(layer === "bottom") bottom.push(index);
     });
+    w3dBalanceDoubleClothRepeat(top, bottom);
     const order = [];
     let t = 0, b = 0;
     while(t < top.length || b < bottom.length){
@@ -3403,13 +3417,22 @@ function draw3DWeave(layerMode = "all"){
                 const patternWarpCol = isSeparateLayer ? wp.layerColIndex : wp.colIndex;
                 const effectiveDrawArr = wp.frameNo ? [wp.frameNo] : drawArr;
                 let up = isWarpUp(patternPickRow, wp.frameNo ? 0 : patternWarpCol, type, effectiveDrawArr, pickSeq);
-                let faceEnd = wp, wcol = weftColor;
+                let faceEnd = wp, wcol = weftColor, faceIsTop = false;
                 if(isCombinedDouble){
                     const fr = w3dFaceResolve(r, bottomPickAt[layerRow], wp, wp.partner, type, drawArr, pickSeq);
                     up = !!fr.end;
                     if(fr.end) faceEnd = fr.end; else wcol = weft[fr.pick % weft.length];
+                    faceIsTop = fr.end ? (fr.end === wp) : (fr.pick === r);
                 }
-                const warpColor = warp[faceEnd.colIndex % warp.length];
+                let warpColor = warp[faceEnd.colIndex % warp.length];
+                if(isCombinedDouble && faceIsTop){
+                    // Single Cloth View: top cloth keeps its original colour; only 2% of the bottom cloth shows.
+                    const bc = up ? (wp.partner ? warp[wp.partner.colIndex % warp.length] : null) : weft[bottomPickAt[layerRow] % weft.length];
+                    if(bc){
+                        const mix2 = a => ({ r: Math.round(a.r * 0.98 + bc.r * 0.02), g: Math.round(a.g * 0.98 + bc.g * 0.02), b: Math.round(a.b * 0.98 + bc.b * 0.02) });
+                        if(up) warpColor = mix2(warpColor); else wcol = mix2(wcol);
+                    }
+                }
                 const isThreadSeer = Boolean(wp.isSeer);
 
                 let curW = wp.w;
