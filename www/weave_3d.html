@@ -3426,10 +3426,10 @@ function draw3DWeave(layerMode = "all"){
                 }
                 let warpColor = warp[faceEnd.colIndex % warp.length];
                 if(isCombinedDouble && faceIsTop){
-                    // Single Cloth View: top cloth keeps its original colour; only 2% of the bottom cloth shows.
+                    // Single Cloth View: top cloth keeps its original colour; only 20% of the bottom cloth shows.
                     const bc = up ? (wp.partner ? warp[wp.partner.colIndex % warp.length] : null) : weft[bottomPickAt[layerRow] % weft.length];
                     if(bc){
-                        const mix2 = a => ({ r: Math.round(a.r * 0.98 + bc.r * 0.02), g: Math.round(a.g * 0.98 + bc.g * 0.02), b: Math.round(a.b * 0.98 + bc.b * 0.02) });
+                        const mix2 = a => ({ r: Math.round(a.r * 0.80 + bc.r * 0.20), g: Math.round(a.g * 0.80 + bc.g * 0.20), b: Math.round(a.b * 0.80 + bc.b * 0.20) });
                         if(up) warpColor = mix2(warpColor); else wcol = mix2(wcol);
                     }
                 }
