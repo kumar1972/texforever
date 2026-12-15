@@ -992,7 +992,7 @@ td{color:#000000 !important;}
                             <th class="col-no">NO</th>
                             <th class="col-count">COUNT</th>
                             <th class="col-color">COLOUR</th>
-                            <th class="col-val">ENDS <br><span style="font-size: 10px; font-weight: normal;">BOTTOM / SSKR</span></th>
+                            <th class="col-val">ENDS <br><span style="font-size: 10px; font-weight: normal;">BOTTOM / TOP</span></th>
                             <th class="col-set">SET</th>
                         </tr>
                     </thead>
@@ -2140,7 +2140,7 @@ function renderSplitPreviewTable(
             <th class="col-val">
                 ${
                     unitName === "Ends"
-                    ? 'ENDS <br><span style="font-size: 8px; font-weight: normal;">BOTTOM / SSKR</span>'
+                    ? 'ENDS <br><span style="font-size: 8px; font-weight: normal;">BOTTOM / TOP</span>'
                     : "PICKS"
                 }
             </th>
@@ -2355,7 +2355,7 @@ function renderSplitPreviewTable(
         let hasTopBeam = patternTopEnds > 0;
 
         let endsDetail = hasTopBeam
-            ? ` <span style="color:#000000; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#000000;">${patternTopEnds} SSKR</span>)</span>`
+            ? ` <span style="color:#000000; font-weight:600;">(${patternGroundEnds} Bottom + <span style="color:#000000;">${patternTopEnds} TOP</span>)</span>`
             : "";
 
         summaryHtml += `
