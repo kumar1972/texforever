@@ -430,7 +430,8 @@ td.col-set{
     color:#1E2B23;
 }
 
-#warpSummaryBox{
+#warpSummaryBox,
+#weftSummaryBox{
     width:fit-content;
     min-width:49%;
     max-width:100%;
@@ -760,7 +761,8 @@ td.col-set{
         print-color-adjust:exact !important;
     }
 
-    #warpSummaryBox{
+    #warpSummaryBox,
+    #weftSummaryBox{
         width:fit-content !important;
         min-width:49% !important;
         max-width:100% !important;
@@ -2317,10 +2319,32 @@ function renderSplitPreviewTable(
                 Total Pattern Picks:
                 <b>${calculatedPatternPicks}</b>
             </div>
-            <div>
-                Weft Width ${storedWidthVal} X Pick ${pickNum} = <b>${finalGrandTotal.toFixed(2)} Total Pick</b>
-            </div>
         `;
+
+        if (storedWidthVal > 0 && pickNum > 0) {
+            let totalPicksInt = Math.round(storedWidthVal * pickNum);
+            if (calculatedPatternPicks > 0) {
+                let pickRepeats = Math.floor(totalPicksInt / calculatedPatternPicks);
+                let pickBalance = totalPicksInt % calculatedPatternPicks;
+                summaryHtml += `
+                    <div class="line-1">
+                        ${pickRepeats} repeat + ${pickBalance} picks = <b>${totalPicksInt}</b>
+                    </div>
+                `;
+            }
+
+            summaryHtml += `
+                <div>
+                    Weft Width ${storedWidthVal} X Pick ${pickNum} = <b>${(storedWidthVal * pickNum).toFixed(2)} Total Pick</b>
+                </div>
+            `;
+        } else {
+            summaryHtml += `
+                <div>
+                    Total Picks: <b>${finalGrandTotal.toFixed(2)}</b>
+                </div>
+            `;
+        }
 
     }
     else{
