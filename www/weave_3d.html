@@ -3233,6 +3233,11 @@ function draw3DWeave(layerMode = "all"){
         const singleWeftVal = baseWeft.length;
         singleW_mm = (singleWarpVal / Math.max(scaleReed, 0.0001)) * layerScaleFactor;
         singleH_mm = (singleWeftVal / Math.max(scalePick, 0.0001)) * layerScaleFactor;
+        if(isSeparateLayer){
+            // 2-Layer View: each cloth uses HALF of the finished reed / pick with its own ends / picks for one repeat.
+            singleW_mm = (oneRepeatEnds / Math.max(scaleReed / 2, 0.0001)) * layerScaleFactor;
+            singleH_mm = (oneRepeatPicks / Math.max(scalePick / 2, 0.0001)) * layerScaleFactor;
+        }
         singleW_cm = singleW_mm / 10;
         singleH_cm = singleH_mm / 10;
         const physW_cm = physW_mm / 10;
@@ -3362,6 +3367,8 @@ function draw3DWeave(layerMode = "all"){
             const botList = realEnds.filter(wp => inLayer(wp, "bottom"));
             const faceW = drawW / Math.max(1, topList.length);
             faceCols = topList.map((wp, i) => ({ ...wp, x: left + i * faceW, w: faceW, baseW: faceW, partner: botList[i] || null }));
+            faceCols.dentCnt = {};
+            faceCols.forEach(c => { if(c.dentNo) faceCols.dentCnt[c.dentNo] = (faceCols.dentCnt[c.dentNo] || 0) + 1; });
             bottomPickAt = [];
             for(let rr = 0; rr < realWeftLength; rr++){
                 if((weftLayerMap[rr] || (rr % 2 === 0 ? "top" : "bottom")) === "bottom") bottomPickAt[weftLayerRowMap[rr]] = rr;
@@ -3424,15 +3431,7 @@ function draw3DWeave(layerMode = "all"){
                     if(fr.end) faceEnd = fr.end; else wcol = weft[fr.pick % weft.length];
                     faceIsTop = fr.end ? (fr.end === wp) : (fr.pick === r);
                 }
-                let warpColor = warp[faceEnd.colIndex % warp.length];
-                if(isCombinedDouble && faceIsTop){
-                    // Single Cloth View: top cloth keeps its original colour; only 20% of the bottom cloth shows.
-                    const bc = up ? (wp.partner ? warp[wp.partner.colIndex % warp.length] : null) : weft[bottomPickAt[layerRow] % weft.length];
-                    if(bc){
-                        const mix2 = a => ({ r: Math.round(a.r * 0.80 + bc.r * 0.20), g: Math.round(a.g * 0.80 + bc.g * 0.20), b: Math.round(a.b * 0.80 + bc.b * 0.20) });
-                        if(up) warpColor = mix2(warpColor); else wcol = mix2(wcol);
-                    }
-                }
+                const warpColor = warp[faceEnd.colIndex % warp.length];
                 const isThreadSeer = Boolean(wp.isSeer);
 
                 let curW = wp.w;
@@ -3489,6 +3488,24 @@ function draw3DWeave(layerMode = "all"){
                         ctx.fillRect(curX, y, curW, edgeW);
                         ctx.fillRect(curX + curW - edgeW, y, edgeW, rowHeight);
                     }
+                }
+
+                // Single Cloth View: reed gap & pick gap (Fast fillRect version)
+                if(isCombinedDouble && faceIsTop && wp.dentNo && Math.min(curW, rowHeight) <= 9){
+                    const gapT = Math.max(0.15, Math.min(curW, rowHeight) * 0.03);
+                    const prevW = rowWarpPositions[wpIdx - 1], nextW = rowWarpPositions[wpIdx + 1];
+                    const bEndCol = wp.partner ? warp[wp.partner.colIndex % warp.length] : weft[bottomPickAt[layerRow] % weft.length];
+                    const bPickCol = weft[bottomPickAt[layerRow] % weft.length] || bEndCol;
+                    const bottomYarnFast = (col0, gx, gy, gw, gh) => {
+                        const r = Math.round(col0.r + (255 - col0.r) * 0.20);
+                        const g = Math.round(col0.g + (255 - col0.g) * 0.20);
+                        const b = Math.round(col0.b + (255 - col0.b) * 0.20);
+                        ctx.fillStyle = shadeFast(r, g, b, 0.93);
+                        ctx.fillRect(gx, gy, gw, gh);
+                    };
+                    if(!prevW || prevW.dentNo !== wp.dentNo) bottomYarnFast(bEndCol, curX, y, gapT, rowHeight);
+                    if(!nextW || nextW.dentNo !== wp.dentNo) bottomYarnFast(bEndCol, curX + curW - gapT, y, gapT, rowHeight);
+                    bottomYarnFast(bPickCol, curX, y, curW, gapT);
                 }
             }
         }
@@ -4846,6 +4863,9 @@ function buildDoubleClothInterleavedWeftRows(lines) {
 
     const topPicks = expandedPickItems.filter(x => x.layer === "top");
     const bottomPicks = expandedPickItems.filter(x => x.layer === "bottom");
+
+    // Top & Bottom picks count difference irundhaal (e.g. Top 120, Bottom 8), LCM alavukku repeat balance seiyum
+    w3dBalanceDoubleClothRepeat(topPicks, bottomPicks);
 
     // Interleave 1 pick Top cloth, 1 pick Bottom cloth (Top 1 -> Bottom 1 -> Top 2 -> Bottom 2)
     const interleaved = [];
