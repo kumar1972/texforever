@@ -4698,6 +4698,86 @@ function formatDrawingOrderSlice(sliceArr) {
 function buildWarpTable(lines) {
     if(!lines || !lines.length) return "<div style='font-size:8px;text-align:center;padding:5px;border:1px solid #ccc;'>No Yarns</div>";
 
+    // Double Cloth: print Top 1 end, Bottom 1 end in the same interleaved
+    // order used by the simulator. Single-cloth table below remains unchanged.
+    if (isDoubleClothSimulation()) {
+        const topEnds = [], bottomEnds = [], legacyEnds = [];
+        lines.forEach((line, lineIndex) => {
+            const count = Math.max(0, parseInt(line?.ends) || 0);
+            const layer = w3dNormalizeBeamLayer(line?.beam);
+            for (let end = 0; end < count; end++) {
+                const item = { line, lineIndex, endIndex: end };
+                if (layer === "top") topEnds.push(item);
+                else if (layer === "bottom") bottomEnds.push(item);
+                else legacyEnds.push(item);
+            }
+        });
+
+        // Legacy/Auto beam ends are assigned alternately without changing saved data.
+        legacyEnds.forEach((item, index) => (index % 2 === 0 ? topEnds : bottomEnds).push(item));
+        w3dBalanceDoubleClothRepeat(topEnds, bottomEnds);
+
+        const ordered = [];
+        const maxEnds = Math.max(topEnds.length, bottomEnds.length);
+        for (let i = 0; i < maxEnds; i++) {
+            if (i < topEnds.length) ordered.push({ ...topEnds[i], layer: "top" });
+            if (i < bottomEnds.length) ordered.push({ ...bottomEnds[i], layer: "bottom" });
+        }
+
+        const ddSrc = w3dGetDentDrawSource(activeDesignObj ? designName(activeDesignObj) : "");
+        let rawDraw = ddSrc.drawFormula || document.getElementById("drawingPatternInput")?.value || activeDesignObj?.drawingPatternFormula || activeDesignObj?.drawingPattern || "1,2,3,4";
+        let drawArr = expandPattern(rawDraw);
+        if (!drawArr || !drawArr.length) drawArr = [1, 2, 3, 4];
+        const planFrameMap = new Map();
+        if (Array.isArray(ddSrc.warpEndPlan)) {
+            ddSrc.warpEndPlan.forEach(item => {
+                if (item && !item.empty && (parseInt(item.warpEnd, 10) || 0) > 0 && (parseInt(item.frameNo, 10) || 0) > 0) {
+                    planFrameMap.set(parseInt(item.warpEnd, 10), parseInt(item.frameNo, 10));
+                }
+            });
+        }
+
+        let h = `<table class="yarn-table"><thead><tr>
+            <th width="6%">#</th><th width="8%">Col</th>
+            <th style="text-align:left;padding-left:6px;">Colour Name</th>
+            <th width="18%">Cloth</th><th width="12%">Ends</th>
+            <th width="12%">Set</th><th>Drawing</th>
+        </tr></thead><tbody>`;
+
+        const grouped = [];
+        ordered.forEach((item, index) => {
+            const line = item.line;
+            const rawName = line.colourName || line.origName || "";
+            const pureName = cleanBaseColorName(rawName);
+            const hex = line.hex || line.color || line.colour || colorName(rawName);
+            const shadeTag = line.shadeTag || "";
+            const last = grouped[grouped.length - 1];
+            if (last && last.lineIndex === item.lineIndex && last.layer === item.layer && last.hex === hex && last.pureName === pureName && last.shadeTag === shadeTag) {
+                last.ends++;
+                last.drawings.push(planFrameMap.get(index + 1) || drawArr[index % drawArr.length]);
+            } else {
+                grouped.push({ lineIndex: item.lineIndex, layer: item.layer, pureName, hex, shadeTag, ends: 1,
+                    drawings: [planFrameMap.get(index + 1) || drawArr[index % drawArr.length]] });
+            }
+        });
+
+        grouped.forEach((item, index) => {
+            const cleanName = getLocalizedColorName(item.pureName) || item.pureName || "Custom";
+            const clothLabel = item.layer === "bottom" ? "Bottom End (கீழ்த்துணி)" : "Top End (மேல்துணி)";
+            h += `<tr>
+                <td>${index + 1}</td>
+                <td><div class="color-swatch" style="background:${item.hex};"></div></td>
+                <td style="text-align:left;padding-left:6px;padding-right:4px;font-weight:800;line-height:1.2;color:#111827 !important;">${cleanName}${printShadeTag(item.shadeTag)}</td>
+                <td style="font-size:9px;font-weight:700;color:#374151;">${clothLabel}</td>
+                <td style="font-weight:950;font-size:10px;">${item.ends}</td>
+                <td style="font-size:10px;color:#9caea4;">-</td>
+                <td style="color:#1e3a8a;font-weight:900;font-size:9px;vertical-align:middle;text-align:center;letter-spacing:0.5px;word-break:break-all;">${formatDrawingOrderSlice(item.drawings)}</td>
+            </tr>`;
+        });
+        h += `</tbody></table>`;
+        return h;
+    }
+
     // Nested sets (same logic as warp_entry): inner range nearest to the table, outer range to its right.
     const nodes = w3dGetRanges("warp", lines.length).map((n, i) => ({ start: n.start, end: n.end, set: n.set, order: i, lane: 0 }));
     const laneNodes = [];
