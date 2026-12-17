@@ -35,6 +35,14 @@ function getPageStyles() {
 function buildPrintHtml(jobName, content) {
 
   const printFix = `
+    @page {
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: Arial, sans-serif;
+        font-size: 9px;
+        color: #000000;
+      }
+    }
     html,body{
       background:#ffffff !important;
       height:auto !important;
