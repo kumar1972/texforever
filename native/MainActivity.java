@@ -1,4 +1,4 @@
-package com.texforever;
+package com.kumar.texforever;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
