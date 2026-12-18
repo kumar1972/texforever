@@ -45,10 +45,10 @@ jobs:
 
       - name: Copy native plugin files
         run: |
-          mkdir -p android/app/src/main/java/com/texforever
-          cp native/PrintPlugin.java android/app/src/main/java/com/texforever/
-          cp native/MainActivity.java android/app/src/main/java/com/texforever/
-          cp native/TexforeverStoragePlugin.java android/app/src/main/java/com/texforever/
+         mkdir -p android/app/src/main/java/com/kumar/texforever
+         cp native/PrintPlugin.java android/app/src/main/java/com/kumar/texforever/
+         cp native/MainActivity.java android/app/src/main/java/com/kumar/texforever/
+         cp native/TexforeverStoragePlugin.java android/app/src/main/java/com/kumar/texforever/
 
       - name: Sync web files
         run: npx cap sync android
