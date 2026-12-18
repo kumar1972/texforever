@@ -400,7 +400,7 @@
         <div class="form-group">
             <label>Warping Name (Unit)</label>
             <div class="input-group-btn">
-                <select id="topUnit"><option value="">Select Unit</option></select>
+                <select id="topUnit" onchange="loadWarpingLedgerData()"><option value="">Select Unit</option></select>
                 <button type="button" class="btn-add-inline" onclick="addWarpingUnit()">+ Add</button>
                 <button type="button" class="btn-del-inline" onclick="deleteWarpingUnit()" title="Delete Unit">🗑️</button>
             </div>
@@ -510,6 +510,32 @@
     </div>
 
     <button type="button" class="popup-trigger-btn" onclick="openModal('savedListModal')">View Saved Warping Data</button>
+
+    <!-- WARPING UNIT ACCOUNT LEDGER -->
+    <div class="form-section" id="warpingLedgerSection" style="background:#FAF5FF;border-color:#D8B4FE;margin-top:16px;">
+        <div class="section-badge" style="background:#7C3AED;">3. Warping Unit Account Ledger & Wages</div>
+        <div class="form-grid-2">
+            <div class="form-group"><label>Total Warping Mtrs (Auto)</label><input type="number" id="warpLedgerMtrs" step="0.01" readonly placeholder="0.00"></div>
+            <div class="form-group"><label>Warping Rate per Mtr (₹)</label><input type="number" id="warpLedgerRate" step="0.001" oninput="calcWarpingLedger()" placeholder="0.000"></div>
+            <div class="form-group"><label>Total Warping Charges (₹)</label><input type="number" id="warpLedgerTotal" step="0.01" readonly style="font-weight:900;color:#7C3AED;" placeholder="0.00"></div>
+            <div class="form-group"><label>Other / Extra Charges (₹)</label><input type="number" id="warpLedgerExtra" step="0.01" oninput="calcWarpingLedger()" placeholder="0.00"></div>
+            <div class="form-group"><label>Net Balance Payable (₹)</label><input type="number" id="warpLedgerNet" step="0.01" readonly style="font-weight:900;color:#059669;" placeholder="0.00"></div>
+            <div class="form-group"><label>Payment Made (₹)</label><input type="number" id="warpLedgerPayment" step="0.01" placeholder="0.00"></div>
+            <div class="form-group"><label>Payment Mode</label><select id="warpLedgerPayMode" onchange="onWarpingLedgerPayModeChange()"><option value="">Select Mode</option><option value="Cash">Cash</option><option value="Cheque">Cheque</option><option value="RTGS">RTGS</option></select></div>
+        </div>
+        <div id="warpLedgerCashBox" style="display:none;"><div class="form-grid-2"><div class="form-group"><label>Cash Date</label><input type="date" id="warpLedgerCashDate"></div><div class="form-group"><label>Remarks</label><input type="text" id="warpLedgerCashRemarks" placeholder="Remarks"></div></div></div>
+        <div id="warpLedgerChequeBox" style="display:none;"><div class="form-grid-2"><div class="form-group"><label>Cheque No</label><input type="text" id="warpLedgerChequeNo" placeholder="Cheque No"></div><div class="form-group"><label>Bank Name</label><input type="text" id="warpLedgerChequeBank" placeholder="Bank"></div><div class="form-group"><label>Cheque Date</label><input type="date" id="warpLedgerChequeDate"></div></div></div>
+        <div id="warpLedgerRtgsBox" style="display:none;"><div class="form-grid-2"><div class="form-group"><label>UTR / Ref No</label><input type="text" id="warpLedgerRtgsRef" placeholder="UTR / Ref No"></div><div class="form-group"><label>Bank Name</label><input type="text" id="warpLedgerRtgsBank" placeholder="Bank"></div><div class="form-group"><label>RTGS Date</label><input type="date" id="warpLedgerRtgsDate"></div></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <button type="button" class="btn-main" style="background:linear-gradient(135deg,#7C3AED,#6D28D9);" onclick="saveWarpingLedgerData()">💾 Save Ledger Details</button>
+            <button type="button" class="btn-main" style="background:linear-gradient(135deg,#3B82F6,#1D4ED8);" onclick="viewWarpingLedgerStatement()">👁️ View</button>
+            <button type="button" class="btn-main" style="background:linear-gradient(135deg,#F59E0B,#D97706);" onclick="printWarpingLedgerStatement()">🖨️ Print</button>
+        </div>
+    </div>
+</div>
+
+<div id="warpLedgerPreviewModal" class="overlay-modal" style="display:none;">
+    <div class="modal-content"><div class="modal-header"><h3>Warping Unit Account Statement</h3><button type="button" class="close-btn" onclick="closeWarpingLedgerPreview()">Close ✕</button></div><div class="modal-body" id="warpLedgerPreviewContent"></div></div>
 </div>
 
 <!-- Saved Warping Modal -->
@@ -976,6 +1002,7 @@ function loadTopDesignSpecs(dNo) {
     
     window.StorageDB.setItem('selected_design_number', dNo);
     
+    loadWarpingLedgerData();
     let cleanDNo = cleanDesignName(dNo);
     let designMastersList = JSON.parse(window.StorageDB.getItem('design_masters_data')) || [];
     let found = Array.isArray(designMastersList) ? designMastersList.find(d => cleanDesignName(d.name || d.designNo) === cleanDNo) || {} : {};
@@ -1492,6 +1519,118 @@ function printWarpingList() {
 
     window.appPrint(html);
 }
+
+function warpingLedgerKey() {
+    const design = document.getElementById('topDesignNo')?.value || '';
+    const unit = document.getElementById('topUnit')?.value || '';
+    if (!design || !unit) return '';
+    return `${cleanDesignName(design)}_${unit.trim()}`;
+}
+
+function getWarpingLedgerMtrs() {
+    const design = document.getElementById('topDesignNo')?.value || '';
+    const unit = document.getElementById('topUnit')?.value || '';
+    const issues = JSON.parse(window.StorageDB.getItem('warping_issue_records')) || [];
+    const matching = issues.filter(x => cleanDesignName(x.designNo) === cleanDesignName(design) && x.unit === unit);
+    return matching.length ? (parseFloat(matching[0].warpingMts) || 0) : (parseFloat(document.getElementById('topWarpingMts')?.value) || 0);
+}
+
+function calcWarpingLedger() {
+    const mtrs = getWarpingLedgerMtrs();
+    const rate = parseFloat(document.getElementById('warpLedgerRate').value) || 0;
+    const extra = parseFloat(document.getElementById('warpLedgerExtra').value) || 0;
+    document.getElementById('warpLedgerMtrs').value = mtrs ? mtrs.toFixed(2) : '';
+    document.getElementById('warpLedgerTotal').value = (mtrs * rate).toFixed(2);
+    document.getElementById('warpLedgerNet').value = (mtrs * rate + extra).toFixed(2);
+}
+
+function onWarpingLedgerPayModeChange() {
+    const mode = document.getElementById('warpLedgerPayMode').value;
+    document.getElementById('warpLedgerCashBox').style.display = mode === 'Cash' ? 'block' : 'none';
+    document.getElementById('warpLedgerChequeBox').style.display = mode === 'Cheque' ? 'block' : 'none';
+    document.getElementById('warpLedgerRtgsBox').style.display = mode === 'RTGS' ? 'block' : 'none';
+}
+
+function loadWarpingLedgerData() {
+    const key = warpingLedgerKey();
+    const all = JSON.parse(window.StorageDB.getItem('warping_ledger_data')) || {};
+    const item = key ? all[key] : null;
+    document.getElementById('warpLedgerRate').value = item?.rate || '';
+    document.getElementById('warpLedgerExtra').value = item?.extra || '';
+    document.getElementById('warpLedgerPayment').value = item?.payment || '';
+    document.getElementById('warpLedgerPayMode').value = item?.payMode || '';
+    const details = item?.payDetails || {};
+    ['CashDate','CashRemarks','ChequeNo','ChequeBank','ChequeDate','RtgsRef','RtgsBank','RtgsDate'].forEach(k => {
+        const el = document.getElementById('warpLedger' + k);
+        if (el) el.value = details[k] || '';
+    });
+    calcWarpingLedger();
+    onWarpingLedgerPayModeChange();
+}
+
+async function saveWarpingLedgerData() {
+    const design = document.getElementById('topDesignNo').value;
+    const unit = document.getElementById('topUnit').value;
+    const key = warpingLedgerKey();
+    if (!design || !unit || !key) { alert('Please select Design Number and Warping Unit!'); return; }
+    calcWarpingLedger();
+    const all = JSON.parse(window.StorageDB.getItem('warping_ledger_data')) || {};
+    const payDetails = {};
+    ['CashDate','CashRemarks','ChequeNo','ChequeBank','ChequeDate','RtgsRef','RtgsBank','RtgsDate'].forEach(k => {
+        payDetails[k] = document.getElementById('warpLedger' + k).value;
+    });
+    all[key] = {
+        designNo: design, unit,
+        warpingMtrs: document.getElementById('warpLedgerMtrs').value,
+        rate: document.getElementById('warpLedgerRate').value,
+        totalCharges: document.getElementById('warpLedgerTotal').value,
+        extra: document.getElementById('warpLedgerExtra').value,
+        netBalance: document.getElementById('warpLedgerNet').value,
+        payment: document.getElementById('warpLedgerPayment').value,
+        payMode: document.getElementById('warpLedgerPayMode').value,
+        payDetails
+    };
+    window.StorageDB.setItem('warping_ledger_data', JSON.stringify(all));
+    if (typeof window.supabaseSave === 'function') await window.supabaseSave('warping_ledger_data', all);
+    alert('Warping Unit Ledger Details Saved Successfully! ✅');
+}
+
+function buildWarpingLedgerStatementHtml() {
+    const val = id => document.getElementById(id).value || '-';
+    const design = document.getElementById('topDesignNo').value || '-';
+    const unit = document.getElementById('topUnit').value || '-';
+    const mode = val('warpLedgerPayMode');
+    let paymentDetails = '-';
+    if (mode === 'Cash') paymentDetails = `Date: ${val('warpLedgerCashDate')} | Remarks: ${val('warpLedgerCashRemarks')}`;
+    if (mode === 'Cheque') paymentDetails = `Cheque No: ${val('warpLedgerChequeNo')} | Bank: ${val('warpLedgerChequeBank')} | Date: ${val('warpLedgerChequeDate')}`;
+    if (mode === 'RTGS') paymentDetails = `UTR/Ref: ${val('warpLedgerRtgsRef')} | Bank: ${val('warpLedgerRtgsBank')} | Date: ${val('warpLedgerRtgsDate')}`;
+    const issues = (JSON.parse(window.StorageDB.getItem('warping_issue_records')) || []).filter(x => cleanDesignName(x.designNo) === cleanDesignName(design) && x.unit === unit);
+    const receives = JSON.parse(window.StorageDB.getItem('warping_receive_records')) || [];
+    const issuedWt = issues.reduce((sum,x) => sum + (parseFloat(x.issueWt) || 0), 0);
+    const receivedWt = issues.reduce((sum,x) => sum + receives.filter(r => String(r.issueId) === String(x.id)).reduce((a,r) => a + (parseFloat(r.receivedWt) || 0), 0), 0);
+    const row = (label,value) => `<tr><td style="border:1px solid #ccc;padding:7px;font-weight:bold;">${label}</td><td style="border:1px solid #ccc;padding:7px;text-align:right;">${value}</td></tr>`;
+    return `<div style="border:2px solid #333;padding:12px;font-family:Arial,sans-serif;color:#111;background:#fff;">
+      <div style="text-align:center;border-bottom:2px solid #333;padding-bottom:8px;"><h1 style="margin:0;font-size:22px;">TEXFOREVER</h1><h2 style="margin:6px 0;font-size:15px;">WARPING UNIT ACCOUNT STATEMENT</h2><p style="margin:4px 0;font-size:13px;font-weight:bold;">Warping Unit: ${unit} &nbsp; | &nbsp; Design No: ${design}</p><p style="margin:0;font-size:11px;">Print Date: ${new Date().toLocaleDateString('en-GB')}</p></div>
+      <h3 style="margin:14px 0 6px;font-size:13px;">1. Warping Details</h3><table style="width:100%;border-collapse:collapse;font-size:12px;">${row('Warping Mtrs',val('warpLedgerMtrs'))}${row('Total Issued Weight (KG)',issuedWt.toFixed(3))}${row('Total Received Weight (KG)',receivedWt.toFixed(3))}${row('Pending Weight (KG)',Math.max(0,issuedWt-receivedWt).toFixed(3))}</table>
+      <h3 style="margin:14px 0 6px;font-size:13px;">2. Wages Calculation</h3><table style="width:100%;border-collapse:collapse;font-size:12px;">${row('Warping Rate per Mtr (₹)',val('warpLedgerRate'))}${row('Total Warping Charges (₹)',val('warpLedgerTotal'))}${row('Other / Extra Charges (₹)',val('warpLedgerExtra'))}${row('Net Balance Payable (₹)',val('warpLedgerNet'))}</table>
+      <h3 style="margin:14px 0 6px;font-size:13px;">3. Payment Details</h3><table style="width:100%;border-collapse:collapse;font-size:12px;">${row('Payment Made (₹)',val('warpLedgerPayment'))}${row('Payment Mode',mode)}${row('Payment Details',paymentDetails)}</table></div>`;
+}
+
+function viewWarpingLedgerStatement() {
+    if (!warpingLedgerKey()) { alert('Please select Design Number and Warping Unit!'); return; }
+    document.getElementById('warpLedgerPreviewContent').innerHTML = buildWarpingLedgerStatementHtml();
+    openModal('warpLedgerPreviewModal');
+}
+
+function closeWarpingLedgerPreview() { closeModal('warpLedgerPreviewModal'); }
+
+function printWarpingLedgerStatement() {
+    if (!warpingLedgerKey()) { alert('Please select Design Number and Warping Unit!'); return; }
+    const html = buildWarpingLedgerStatementHtml();
+    if (window.appPrint) window.appPrint(html);
+    else alert('Print module load ஆகல. printer.js script இருக்கான்னு பாருங்க.');
+}
+
 </script>
 </body>
 </html>

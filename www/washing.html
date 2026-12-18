@@ -383,7 +383,7 @@
     </div>
 
     <div class="page-header-row">
-        <div class="page-title" style="color: #ffffff;">🌊 Washing Entry ( வாஷிங் கொடுத்தது )</div>
+        <div class="page-title" style="color: #000000;">🌊 Washing Entry ( வாஷிங் கொடுத்தது )</div>
         <div class="report-btn-group">
             <button type="button" class="report-btn" onclick="openPreview()">👁️ Preview</button>
             <button type="button" class="print-main-btn" onclick="printReport()">🖨️ Print</button>
@@ -501,6 +501,68 @@
 
     <button type="button" class="popup-trigger-btn" onclick="openModal('savedListModal')">📊 View Saved Washing Registry</button>
     <button type="button" class="popup-trigger-btn" style="background: linear-gradient(135deg, #6366F1, #4338CA);" onclick="openModal('historyModal')">📚 Completed History</button>
+
+    <!-- 3. WASHING UNIT ACCOUNT LEDGER (BOTTOM MENU) -->
+    <div class="form-section" id="ledgerSection" style="background: #FAF5FF; border-color: #D8B4FE; margin-top: 16px;">
+        <div class="section-badge" style="background: #7C3AED;">3. Washing Unit Account Ledger & Wages</div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label>Washing Rate per Mtr (₹)</label>
+                <input type="number" step="0.001" id="ledgerWashingRate" oninput="calcLedgerWages()" placeholder="0.000">
+            </div>
+            <div class="form-group">
+                <label>Total Washing Charges (₹)</label>
+                <input type="number" step="0.01" id="ledgerTotalWages" oninput="markLedgerManual(this)" style="font-weight:900; color:#7C3AED;" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Total Received Mtrs (Auto)</label>
+                <input type="number" step="0.01" id="ledgerOkMtrs" readonly style="background:#F1F5F9;" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Re-processing Charges (₹)</label>
+                <input type="number" step="0.01" id="ledgerDarning" oninput="calcLedgerWages()" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Net Balance Payable (₹)</label>
+                <input type="number" step="0.01" id="ledgerNetBalance" oninput="markLedgerManual(this)" style="font-weight:900; color:#059669;" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Payment Made (₹)</label>
+                <input type="number" step="0.01" id="ledgerPayment" placeholder="0.00">
+            </div>
+            <div class="form-group">
+                <label>Payment Mode</label>
+                <select id="ledgerPayMode" onchange="onLedgerPayModeChange()">
+                    <option value="">Select Mode</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="RTGS">RTGS</option>
+                </select>
+            </div>
+            <div id="payBoxCash" style="display:none;">
+                <div class="form-group"><label>Cash Date</label><input type="date" id="payCashDate"></div>
+                <div class="form-group"><label>Remarks</label><input type="text" id="payCashRemarks" placeholder="Remarks"></div>
+            </div>
+            <div id="payBoxCheque" style="display:none;">
+                <div class="form-group"><label>Cheque No</label><input type="text" id="payChequeNo" placeholder="Cheque No"></div>
+                <div class="form-group"><label>Bank Name</label><input type="text" id="payChequeBank" placeholder="Bank"></div>
+                <div class="form-group"><label>Cheque Date</label><input type="date" id="payChequeDate"></div>
+            </div>
+            <div id="payBoxRtgs" style="display:none;">
+                <div class="form-group"><label>UTR / Ref No</label><input type="text" id="payRtgsRef" placeholder="UTR / Ref No"></div>
+                <div class="form-group"><label>Bank Name</label><input type="text" id="payRtgsBank" placeholder="Bank"></div>
+                <div class="form-group"><label>RTGS Date</label><input type="date" id="payRtgsDate"></div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+            <button class="btn-main" style="background: linear-gradient(135deg, #7C3AED, #6D28D9);" onclick="saveWashingLedgerData()">💾 Save Ledger Details</button>
+            <button class="btn-main" style="background: linear-gradient(135deg, #3B82F6, #1D4ED8);" onclick="viewWashingLedgerStatement()">👁️ View</button>
+            <button class="btn-main" style="background: linear-gradient(135deg, #F59E0B, #D97706);" onclick="printWashingLedgerStatement()">🖨️ Print</button>
+        </div>
+    </div>
+
 </div>
 
 <!-- Selection Modal for Bottom Form -->
@@ -779,6 +841,7 @@ function selectUnitItem(val){
         hiddenSelect.value = val;
     }
     if(list) list.style.display = "none";
+    loadWashingLedgerData();
 }
 
 function addWashingUnit() {
@@ -941,6 +1004,7 @@ function onDesignSelect(val) {
     renderTable(); 
     if(!val) return;
     window.StorageDB.setItem('selected_design_number', val);
+    loadWashingLedgerData();
 
     let clean = val.toString().replace('#', '').trim().toLowerCase();
     let designSpecs = JSON.parse(window.StorageDB.getItem('design_specs')) || {};
@@ -1594,6 +1658,187 @@ function printModalBody(btn) {
         alert('Print module load ஆகல. printer.js script இருக்கான்னு பாருங்க.');
     }
 }
+
+function washingLedgerKey() {
+    let design = document.getElementById('topDesignNo').value || '';
+    let unit = document.getElementById('topUnit').value || '';
+    let cleanDesign = cleanD(design);
+    return cleanDesign && unit ? `${cleanDesign}_${unit}` : '';
+}
+
+function markLedgerManual(el) {
+    el.dataset.manual = '1';
+    calcLedgerWages();
+}
+
+function onLedgerPayModeChange() {
+    let mode = document.getElementById('ledgerPayMode').value;
+    document.getElementById('payBoxCash').style.display = mode === 'Cash' ? 'block' : 'none';
+    document.getElementById('payBoxCheque').style.display = mode === 'Cheque' ? 'block' : 'none';
+    document.getElementById('payBoxRtgs').style.display = mode === 'RTGS' ? 'block' : 'none';
+}
+
+function calcLedgerWages() {
+    let okEl = document.getElementById('ledgerOkMtrs');
+    let totalEl = document.getElementById('ledgerTotalWages');
+    let netEl = document.getElementById('ledgerNetBalance');
+    let receives = JSON.parse(window.StorageDB.getItem('washing_receive_records')) || [];
+    let issues = JSON.parse(window.StorageDB.getItem('washing_issue_records')) || [];
+    let design = document.getElementById('topDesignNo').value;
+    let unit = document.getElementById('topUnit').value;
+    let matchingIssues = issues.filter(x => cleanD(x.designNo) === cleanD(design) && x.unit === unit);
+    let totalOk = matchingIssues.reduce((sum, issue) => sum + receives
+        .filter(r => String(r.issueId) === String(issue.id))
+        .reduce((sub, r) => sub + (parseFloat(r.receivedMtr) || 0), 0), 0);
+    okEl.value = totalOk > 0 ? totalOk.toFixed(2) : '';
+    let okMtrs = totalOk;
+    let washingRate = parseFloat(document.getElementById('ledgerWashingRate').value) || 0;
+    if (totalEl.dataset.manual !== '1') totalEl.value = (washingRate * okMtrs).toFixed(2);
+    let totalWages = parseFloat(totalEl.value) || 0;
+    let darning = parseFloat(document.getElementById('ledgerDarning').value) || 0;
+    if (netEl.dataset.manual !== '1') netEl.value = (totalWages - darning).toFixed(2);
+}
+
+function loadWashingLedgerData() {
+    let key = washingLedgerKey();
+    let data = JSON.parse(window.StorageDB.getItem('washing_ledger_data')) || {};
+    let item = key ? data[key] : null;
+    const fields = {
+        ledgerWashingRate: item?.washingRate || '',
+        ledgerDarning: item?.darning || '',
+        ledgerPayment: item?.payment || '',
+        ledgerOkMtrs: item?.ledgerOkMtrs || '',
+        ledgerTotalWages: item?.ledgerTotalWages || item?.totalWages || '',
+        ledgerNetBalance: item?.ledgerNetBalance || item?.netBalance || ''
+    };
+    Object.entries(fields).forEach(([id, value]) => {
+        let el = document.getElementById(id);
+        el.value = value;
+        if (['ledgerOkMtrs','ledgerTotalWages','ledgerNetBalance'].includes(id)) {
+            el.dataset.manual = item?.manual?.[id] ? '1' : '';
+        }
+    });
+    document.getElementById('ledgerPayMode').value = item?.payMode || '';
+    let details = item?.payDetails || {};
+    ['payCashDate','payCashRemarks','payChequeNo','payChequeBank','payChequeDate','payRtgsRef','payRtgsBank','payRtgsDate']
+        .forEach(id => document.getElementById(id).value = details[id] || '');
+    onLedgerPayModeChange();
+    calcLedgerWages();
+}
+
+async function saveWashingLedgerData() {
+    let design = document.getElementById('topDesignNo').value;
+    let unit = document.getElementById('topUnit').value;
+    let key = washingLedgerKey();
+    if (!design || !unit || !key) {
+        alert('Please select Design Number and Washing Unit!');
+        return;
+    }
+    let data = JSON.parse(window.StorageDB.getItem('washing_ledger_data')) || {};
+    let ledgerObj = {
+        designNo: design,
+        unit: unit,
+        washingRate: document.getElementById('ledgerWashingRate').value,
+        darning: document.getElementById('ledgerDarning').value,
+        payment: document.getElementById('ledgerPayment').value,
+        ledgerOkMtrs: document.getElementById('ledgerOkMtrs').value,
+        ledgerTotalWages: document.getElementById('ledgerTotalWages').value,
+        ledgerNetBalance: document.getElementById('ledgerNetBalance').value,
+        totalWages: document.getElementById('ledgerTotalWages').value,
+        netBalance: document.getElementById('ledgerNetBalance').value,
+        manual: {
+            ledgerOkMtrs: document.getElementById('ledgerOkMtrs').dataset.manual === '1',
+            ledgerTotalWages: document.getElementById('ledgerTotalWages').dataset.manual === '1',
+            ledgerNetBalance: document.getElementById('ledgerNetBalance').dataset.manual === '1'
+        },
+        payMode: document.getElementById('ledgerPayMode').value,
+        payDetails: {}
+    };
+    ['payCashDate','payCashRemarks','payChequeNo','payChequeBank','payChequeDate','payRtgsRef','payRtgsBank','payRtgsDate']
+        .forEach(id => ledgerObj.payDetails[id] = document.getElementById(id).value);
+    data[key] = ledgerObj;
+    window.StorageDB.setItem('washing_ledger_data', JSON.stringify(data));
+    if (typeof window.supabaseSave === 'function') await window.supabaseSave('washing_ledger_data', data);
+    alert('Washing Unit Ledger Details Saved Successfully! ✅');
+}
+
+function buildWashingLedgerStatementHtml() {
+    let get = id => document.getElementById(id).value;
+    let design = get('topDesignNo') || '-';
+    let unit = get('topUnit') || '-';
+    let mode = get('ledgerPayMode');
+    let details = '-';
+    if (mode === 'Cash') details = `Date: ${get('payCashDate') || '-'} | Remarks: ${get('payCashRemarks') || '-'}`;
+    if (mode === 'Cheque') details = `Cheque No: ${get('payChequeNo') || '-'} | Bank: ${get('payChequeBank') || '-'} | Date: ${get('payChequeDate') || '-'}`;
+    if (mode === 'RTGS') details = `UTR/Ref: ${get('payRtgsRef') || '-'} | Bank: ${get('payRtgsBank') || '-'} | Date: ${get('payRtgsDate') || '-'}`;
+    let row = (label, value) => `<tr><td style="border:1px solid #ccc;padding:7px;font-weight:bold;">${label}</td><td style="border:1px solid #ccc;padding:7px;text-align:right;">${value}</td></tr>`;
+    let issues = (JSON.parse(window.StorageDB.getItem('washing_issue_records')) || [])
+        .filter(x => cleanD(x.designNo) === cleanD(design) && x.unit === unit);
+    let receives = JSON.parse(window.StorageDB.getItem('washing_receive_records')) || [];
+    let totalSent = issues.reduce((s, x) => s + (parseFloat(x.mtr) || 0), 0);
+    let receiveRows = issues.map(issue => {
+        let received = receives.filter(r => String(r.issueId) === String(issue.id))
+            .reduce((s, r) => s + (parseFloat(r.receivedMtr) || 0), 0);
+        return `<tr>
+            <td style="border:1px solid #ccc;padding:5px;">${issue.date || '-'}</td>
+            <td style="border:1px solid #ccc;padding:5px;">${issue.slip || '-'}</td>
+            <td style="border:1px solid #ccc;padding:5px;">${issue.mtr || '0.00'}</td>
+            <td style="border:1px solid #ccc;padding:5px;">${received.toFixed(2)}</td>
+            <td style="border:1px solid #ccc;padding:5px;">${Math.max(0,(parseFloat(issue.mtr)||0)-received).toFixed(2)}</td>
+            <td style="border:1px solid #ccc;padding:5px;">${issue.process || '-'}</td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="6" style="border:1px solid #ccc;padding:8px;">No washing entries</td></tr>';
+    return `<div style="border:2px solid #333;padding:12px;font-family:Arial,sans-serif;color:#111;">
+        <div style="text-align:center;border-bottom:2px solid #333;padding-bottom:8px;">
+            <h1 style="margin:0;font-size:22px;">TEXFOREVER</h1>
+            <h2 style="margin:6px 0;font-size:15px;">WASHING UNIT ACCOUNT STATEMENT</h2>
+            <p style="margin:4px 0;font-size:13px;font-weight:bold;">Washing Unit: ${unit} &nbsp; | &nbsp; Design No: ${design}</p>
+            <p style="margin:0;font-size:11px;">Print Date: ${new Date().toLocaleDateString('en-GB')}</p>
+        </div>
+        <h3 style="margin:14px 0 6px;font-size:13px;">1. Washing Details</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            ${row('Total Washing Issued Mtrs', totalSent.toFixed(2))}
+            ${row('Total Received Mtrs', get('ledgerOkMtrs') || '0.00')}
+            ${row('Pending Mtrs', Math.max(0,totalSent-(parseFloat(get('ledgerOkMtrs'))||0)).toFixed(2))}
+        </table>
+        <h3 style="margin:14px 0 6px;font-size:13px;">2. Washing Entries</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center;">
+            <thead><tr style="background:#eee;">
+                <th style="border:1px solid #333;padding:5px;">Date</th><th style="border:1px solid #333;padding:5px;">Slip No</th>
+                <th style="border:1px solid #333;padding:5px;">Sent Mtrs</th><th style="border:1px solid #333;padding:5px;">Received Mtrs</th>
+                <th style="border:1px solid #333;padding:5px;">Balance Mtrs</th><th style="border:1px solid #333;padding:5px;">Process</th>
+            </tr></thead><tbody>${receiveRows}</tbody>
+        </table>
+        <h3 style="margin:14px 0 6px;font-size:13px;">3. Wages Calculation</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            ${row('Washing Rate per Mtr (₹)', get('ledgerWashingRate') || '0.000')}
+            ${row('Total Received Mtrs', get('ledgerOkMtrs') || '0.00')}
+            ${row('Total Washing Charges (₹)', get('ledgerTotalWages') || '0.00')}
+            ${row('Re-processing Charges (₹)', get('ledgerDarning') || '0.00')}
+            ${row('Net Balance Payable (₹)', get('ledgerNetBalance') || '0.00')}
+        </table>
+        <h3 style="margin:14px 0 6px;font-size:13px;">4. Payment Details</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            ${row('Payment Made (₹)', get('ledgerPayment') || '0.00')}
+            ${row('Payment Mode', mode || '-')}
+            ${row('Payment Details', details)}
+        </table>
+    </div>`;
+}
+
+function viewWashingLedgerStatement() {
+    if (!washingLedgerKey()) { alert('Please select Design Number and Washing Unit!'); return; }
+    document.getElementById('previewContent').innerHTML = buildWashingLedgerStatementHtml();
+    openModal('previewModal');
+}
+
+function printWashingLedgerStatement() {
+    if (!washingLedgerKey()) { alert('Please select Design Number and Washing Unit!'); return; }
+    let html = buildWashingLedgerStatementHtml();
+    if (window.appPrint) window.appPrint(html);
+    else alert('Print module load ஆகல. printer.js script இருக்கான்னு பாருங்க.');
+}
+
 </script>
 </body>
 </html>
