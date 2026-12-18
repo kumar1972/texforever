@@ -1,4 +1,4 @@
-package com.texforever;
+package com.kumar.texforever;
 
 import android.content.Context;
 import android.print.PrintAttributes;
