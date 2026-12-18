@@ -1,4 +1,4 @@
-package com.kumar.texforever; 
+package com.texforever; 
 
 import android.app.Activity;
 import android.content.Intent;
