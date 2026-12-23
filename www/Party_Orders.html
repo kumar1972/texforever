@@ -278,7 +278,8 @@
         .sd-arrow { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #4A7C59; pointer-events: none; }
         .sd-list {
             display: none; position: absolute; left: 0; right: 0; top: calc(100% + 2px);
-            max-height: 240px; overflow-y: auto; z-index: 9999;
+            max-height: 240px; overflow-y: auto;-webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+        z-index: 9999;
             background: #FFFFFF; border: 1px solid #4A7C59; border-radius: 8px;
             box-shadow: 0 8px 20px rgba(0,0,0,0.15);
         }
@@ -1030,8 +1031,9 @@
             d.className = "sd-item" + (o.value === sel.value ? " sd-active" : "");
             d.textContent = o.textContent;
             const pick = function (e) { e.preventDefault(); choose(o.value); };
-            d.addEventListener("mousedown", pick);
-            d.addEventListener("touchstart", pick);
+            d.addEventListener('mousedown', function (e) { e.preventDefault(); });
+d.addEventListener('click', function () { pick({ preventDefault: function () {} }); });
+
             list.appendChild(d);
             count++;
         });
@@ -1134,9 +1136,13 @@
                 const d = document.createElement('div');
                 d.className = 'sd-item' + (v === inp.value ? ' sd-active' : '');
                 d.textContent = v;
-                const pick = e => { e.preventDefault(); inp.value = v; close(); inp.blur(); };
-                d.addEventListener('mousedown', pick);
-                d.addEventListener('touchstart', pick);
+                
+                
+                const pick = function (e) { e.preventDefault(); inp.value = v; close(); inp.blur(); };
+d.addEventListener('mousedown', function (e) { e.preventDefault(); });
+d.addEventListener('click', pick);
+
+
                 list.appendChild(d);
             });
             if (!items.length) {

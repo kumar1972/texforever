@@ -204,10 +204,10 @@
         }
 
         .count-search-wrap { position: relative; width: 100%; }
-        .count-search-list {
+                .count-search-list {
             display: none; position: absolute; top: 100%; left: 0; right: 0;
             background: #FFFFFF; border: 1px solid #4A7C59; border-radius: 8px;
-            max-height: 200px; overflow-y: auto; z-index: 9999;
+            max-height: 200px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; z-index: 9999;
             box-shadow: 0 8px 20px rgba(0,0,0,0.15); margin-top: 2px;
         }
         .count-search-item {
@@ -981,8 +981,8 @@
                         input.value = c;
                         listBox.style.display = 'none';
                     };
-                    item.ontouchstart = function(e) {
-                        e.preventDefault();
+                                        item.onmousedown = function(e) { e.preventDefault(); };
+                    item.onclick = function() {
                         input.value = c;
                         listBox.style.display = 'none';
                     };
@@ -1023,8 +1023,9 @@
                         listBox.style.display = 'none';
                         loadDesignForEdit(d);
                     };
-                    item.onmousedown = pick;
-                    item.ontouchstart = pick;
+                    item.onmousedown = function(e) { e.preventDefault(); };
+                    item.onclick = function() { pick({ preventDefault: function() {} }); };
+
                     listBox.appendChild(item);
                 });
             }
