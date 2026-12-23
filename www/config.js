@@ -362,6 +362,7 @@ window.erpCloudKeys = [
     "tex_master_mills",
     "tex_master_units",
     "tex_master_counts",
+    "tex_deleted_counts",
     "party_master_db",
     "user_permissions",
     "erp_system_users",

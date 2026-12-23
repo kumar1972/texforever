@@ -272,21 +272,21 @@
         .action-complete { background: linear-gradient(135deg, #10B981, #059669); } 
         .action-running { background: linear-gradient(135deg, #F59E0B, #D97706); } 
     
-        /* SEARCHABLE DESIGN DROPDOWN */
+        /* SEARCHABLE DESIGN / COUNT DROPDOWN */
         .sd-wrap { position: relative; width: 100%; }
         .sd-input { padding-right: 28px; cursor: pointer; }
         .sd-arrow { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #4A7C59; pointer-events: none; }
         .sd-list {
             display: none; position: absolute; left: 0; right: 0; top: calc(100% + 2px);
-            max-height: 580px; overflow-y: auto; z-index: 1000;
-            background: #FFFFFF; border: 1px solid #D1DED1; border-radius: 8px;
-            box-shadow: 0 6px 18px rgba(0,0,0,.18);
+            max-height: 240px; overflow-y: auto; z-index: 9999;
+            background: #FFFFFF; border: 1px solid #4A7C59; border-radius: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
         }
         .sd-list.open { display: block; }
         .sd-item { padding: 10px 14px; font-size: 12px; font-weight: 600; color: #1E2B23; cursor: pointer; border-bottom: 1px solid #EEF3EE; }
         .sd-item:last-child { border-bottom: 0; }
-        .sd-item:hover, .sd-item.sd-active { background: #E6F0E8; color: #2F4F38; }
-        .sd-empty { padding: 10px 14px; font-size: 12px; color: #888; }
+        .sd-item:hover, .sd-item:active, .sd-item.sd-active { background: #E6F0E8; color: #2F4F38; }
+        .sd-empty { padding: 10px 14px; font-size: 11px; color: #64748B; text-align: center; }
 
         /* DESIGN MASTER AUTO-FILL LOCK + EDIT */
         input.spec-locked { background: #EAF0EA !important; color: #2F4F38 !important; }
@@ -295,7 +295,7 @@
             background: #F59E0B; color: #fff; border: none; padding: 5px 14px; border-radius: 12px;
             font-size: 10px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 8px rgba(245,158,11,.3);
         }
-</style>
+    </style>
 </head>
 <body>
     <datalist id="countsList">
@@ -356,25 +356,25 @@
                         <div class="sd-wrap" id="designSearchWrap">
                             <input type="text" id="designSearchInput" class="sd-input" placeholder="🔍 Search Design..." autocomplete="off">
                             <span class="sd-arrow">▾</span>
-                            <div class="sd-list" id="designSearchList"></div>
+                            <div class="sd-list" id="designSearchList" style="max-height: 400px;"></div>
                         </div>
                     </div>
                     <div class="form-group">
                         <label>Base Beam (Warp)</label>
-                        <input type="text" id="baseBeamCount" list="countsList" placeholder="e.g. 2/60">
+                        <input type="text" id="baseBeamCount" autocomplete="off" placeholder="e.g. 2/60">
                     </div>
                     <div class="form-group">
                         <label>Top Beam (Warp)</label>
-                        <input type="text" id="topBeamCount" list="countsList" placeholder="e.g. 2/40">
+                        <input type="text" id="topBeamCount" autocomplete="off" placeholder="e.g. 2/40">
                     </div>
                     <!-- 🟢 NEW: Weft 1 and Weft 2 Fields -->
                     <div class="form-group">
                         <label>Weft 1</label>
-                        <input type="text" id="weftCount" list="countsList" placeholder="Weft 1">
+                        <input type="text" id="weftCount" autocomplete="off" placeholder="Weft 1">
                     </div>
                     <div class="form-group">
                         <label>Weft 2</label>
-                        <input type="text" id="weftCount2" list="countsList" placeholder="Weft 2">
+                        <input type="text" id="weftCount2" autocomplete="off" placeholder="Weft 2">
                     </div>
                     <div class="form-group">
                         <label>Reed</label>
@@ -390,7 +390,7 @@
                     </div>
                     <div class="form-group">
                         <label>Weave Type</label>
-                        <input type="text" id="weaveType" placeholder="Weave Type">
+                        <input type="text" id="weaveType" placeholder="Weave Type" autocomplete="off">
                     </div>
                 </div>
             </div>
@@ -1029,7 +1029,9 @@
             const d = document.createElement("div");
             d.className = "sd-item" + (o.value === sel.value ? " sd-active" : "");
             d.textContent = o.textContent;
-            d.addEventListener("mousedown", function (e) { e.preventDefault(); choose(o.value); });
+            const pick = function (e) { e.preventDefault(); choose(o.value); };
+            d.addEventListener("mousedown", pick);
+            d.addEventListener("touchstart", pick);
             list.appendChild(d);
             count++;
         });
@@ -1050,10 +1052,10 @@
         inp.blur();
     }
 
-    inp.addEventListener("focus", function () { inp.select(); open(""); });
-    inp.addEventListener("click", function () { if (!list.classList.contains("open")) open(""); });
+    inp.addEventListener("focus", function () { open(""); });
+    inp.addEventListener("click", function () { open(""); });
     inp.addEventListener("input", function () { open(inp.value); });
-    inp.addEventListener("blur", function () { setTimeout(close, 120); });
+    inp.addEventListener("blur", function () { setTimeout(close, 150); });
     inp.addEventListener("keydown", function (e) {
         if (e.key === "Enter") {
             e.preventDefault();
@@ -1071,6 +1073,89 @@
         if (document.activeElement !== inp && inp.value !== selectedLabel()) inp.value = selectedLabel();
     }, 500);
     inp.value = selectedLabel();
+})();
+</script>
+<script>
+/* ===== Searchable Count / Weave dropdowns (values from Design Master) ===== */
+(function () {
+    const WEAVES = ['Plain stripe', 'Plain check', 'Dobby stripe', 'Dobby check', 'Seersucker stripe',
+                    'Seersucker check', 'Twill Checks', 'Twill Stripes', 'Double Cloth'];
+    const clean = v => String(v || '').trim();
+    const arr = v => Array.isArray(v) ? v : [];
+
+    function unique(values) {
+        const map = new Map();
+        values.map(clean).filter(v => v && v !== '-').forEach(v => {
+            if (!map.has(v.toLowerCase())) map.set(v.toLowerCase(), v);
+        });
+        return [...map.values()];
+    }
+    function countOptions() {
+        const values = [...arr(pgJSON('tex_master_counts', []))];
+        arr(pgJSON('design_masters_data', [])).forEach(m =>
+            values.push(m.warp1, m.warp2, m.weftCount, m.weft2, m.baseBeamCount, m.topBeamCount, m.weft)
+        );
+        const specs = pgJSON('design_specs', {});
+        if (specs && typeof specs === 'object') Object.values(specs).forEach(s => {
+            if (!s || typeof s !== 'object') return;
+            values.push(s.warp, s.warp2, s.weft, s.weftCount, s.weft2, s.baseBeamCount, s.topBeamCount);
+        });
+        const deleted = new Set(arr(pgJSON('tex_deleted_counts', [])).map(c => clean(c).toLowerCase()));
+        return unique(values).filter(c => !deleted.has(c.toLowerCase())).sort();
+    }
+    function weaveOptions() {
+        const values = [...WEAVES];
+        arr(pgJSON('design_masters_data', [])).forEach(m => values.push(m.weave, m.weaveType));
+        const specs = pgJSON('design_specs', {});
+        if (specs && typeof specs === 'object') Object.values(specs).forEach(s => {
+            if (s && typeof s === 'object') values.push(s.weave, s.weaveType);
+        });
+        return unique(values);
+    }
+
+    function attach(id, getOptions) {
+        const inp = document.getElementById(id);
+        if (!inp) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'sd-wrap';
+        inp.parentNode.insertBefore(wrap, inp);
+        wrap.appendChild(inp);
+        const list = document.createElement('div');
+        list.className = 'sd-list';
+        wrap.appendChild(list);
+
+        const close = () => list.classList.remove('open');
+        function open(filter) {
+            if (inp.readOnly) return;   // locked: press Edit first
+            const q = clean(filter).toLowerCase();
+            list.innerHTML = '';
+            const items = getOptions().filter(v => v.toLowerCase().includes(q));
+            items.forEach(v => {
+                const d = document.createElement('div');
+                d.className = 'sd-item' + (v === inp.value ? ' sd-active' : '');
+                d.textContent = v;
+                const pick = e => { e.preventDefault(); inp.value = v; close(); inp.blur(); };
+                d.addEventListener('mousedown', pick);
+                d.addEventListener('touchstart', pick);
+                list.appendChild(d);
+            });
+            if (!items.length) {
+                const d = document.createElement('div');
+                d.className = 'sd-empty';
+                d.textContent = 'No match found';
+                list.appendChild(d);
+            }
+            list.classList.add('open');
+        }
+        inp.addEventListener('focus', () => open(''));
+        inp.addEventListener('click', () => open(''));
+        inp.addEventListener('input', () => open(inp.value));
+        inp.addEventListener('blur', () => setTimeout(close, 150));
+        inp.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter') close(); });
+    }
+
+    ['baseBeamCount', 'topBeamCount', 'weftCount', 'weftCount2'].forEach(id => attach(id, countOptions));
+    attach('weaveType', weaveOptions);
 })();
 </script>
 </body>

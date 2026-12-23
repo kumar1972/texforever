@@ -296,6 +296,22 @@
 
         .action-complete { background: #526E51; color: white; border: none; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 9px; font-weight: bold; }
         .action-running { background: #D97706; color: white; border: none; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 9px; font-weight: bold; }
+
+        /* SEARCHABLE MILL / UNIT DROPDOWN */
+        .sd-wrap { position: relative; flex: 1; min-width: 0; width: 100%; }
+        .sd-input { width: 100%; padding-right: 26px; cursor: pointer; }
+        .sd-arrow { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; color: #4A7C59; pointer-events: none; }
+        .sd-list {
+            display: none; position: absolute; left: 0; right: 0; top: calc(100% + 2px);
+            max-height: 220px; overflow-y: auto; z-index: 9999;
+            background: #FFFFFF; border: 1px solid #4A7C59; border-radius: 8px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        .sd-list.open { display: block; }
+        .sd-item { padding: 10px 12px; font-size: 11px; font-weight: 600; color: #1E2B23; cursor: pointer; border-bottom: 1px solid #EEF3EE; }
+        .sd-item:last-child { border-bottom: 0; }
+        .sd-item:hover, .sd-item:active, .sd-item.sd-active { background: #E6F0E8; color: #2F4F38; }
+        .sd-empty { padding: 10px 12px; font-size: 11px; color: #64748B; text-align: center; }
     </style>
 </head>
 <body>
@@ -651,6 +667,10 @@ function loadCountSuggestions() {
         });
     }
     inwards.forEach(item => { if (item.count) countSet.add(String(item.count).trim()); });
+
+    // Design Master-ல் delete செய்த counts இங்கே வரக்கூடாது
+    let deleted = new Set((JSON.parse(window.StorageDB.getItem('tex_deleted_counts')) || []).map(c => String(c).trim().toLowerCase()));
+    countSet.forEach(c => { if (deleted.has(c.toLowerCase())) countSet.delete(c); });
 
     let inVal = document.getElementById('inwardCount').value;
     let issVal = document.getElementById('issueCount').value;
@@ -1196,6 +1216,118 @@ function printIssueHistory() {
         'Total Weight: ' + total.toFixed(3) + ' KG'
     );
 }
+</script>
+
+<script>
+/* ===== Searchable Mill & Unit Dropdowns (no other logic changed) ===== */
+(function () {
+    function makeSearchableSelect(selectId, placeholder) {
+        const sel = document.getElementById(selectId);
+        if (!sel) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'sd-wrap';
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+        sel.style.display = 'none';
+
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'sd-input';
+        inp.placeholder = placeholder;
+        inp.autocomplete = 'off';
+        wrap.appendChild(inp);
+
+        const arrow = document.createElement('span');
+        arrow.className = 'sd-arrow';
+        arrow.textContent = '▾';
+        wrap.appendChild(arrow);
+
+        const list = document.createElement('div');
+        list.className = 'sd-list';
+        wrap.appendChild(list);
+
+        function selectedLabel() {
+            const o = sel.options[sel.selectedIndex];
+            return (o && o.value !== '') ? o.textContent : '';
+        }
+
+        function render(filter) {
+            const q = String(filter || '').trim().toLowerCase();
+            list.innerHTML = '';
+            let count = 0;
+            [...sel.options].forEach(o => {
+                if (o.value === '') return;
+                if (q && o.textContent.toLowerCase().indexOf(q) === -1) return;
+                const d = document.createElement('div');
+                d.className = 'sd-item' + (o.value === sel.value ? ' sd-active' : '');
+                d.textContent = o.textContent;
+                const pick = function (e) {
+                    e.preventDefault();
+                    sel.value = o.value;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    list.classList.remove('open');
+                    inp.value = selectedLabel();
+                    inp.blur();
+                };
+                d.addEventListener('mousedown', pick);
+                d.addEventListener('touchstart', pick);
+                list.appendChild(d);
+                count++;
+            });
+            if (!count) {
+                const empty = document.createElement('div');
+                empty.className = 'sd-empty';
+                empty.textContent = 'No match found';
+                list.appendChild(empty);
+            }
+        }
+
+        function open(filter) { render(filter); list.classList.add('open'); }
+        function close() { list.classList.remove('open'); inp.value = selectedLabel(); }
+
+        inp.addEventListener('focus', () => open(''));
+        inp.addEventListener('click', () => open(''));
+        inp.addEventListener('input', () => open(inp.value));
+        inp.addEventListener('blur', () => setTimeout(close, 150));
+        inp.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const q = inp.value.trim().toLowerCase();
+                const m = [...sel.options].find(o => o.value !== '' && o.textContent.toLowerCase().indexOf(q) !== -1);
+                if (m) {
+                    sel.value = m.value;
+                    sel.dispatchEvent(new Event('change', { bubbles: true }));
+                    list.classList.remove('open');
+                    inp.value = selectedLabel();
+                    inp.blur();
+                }
+            } else if (e.key === 'Escape') {
+                inp.blur();
+            }
+        });
+
+        new MutationObserver(() => {
+            if (document.activeElement !== inp) inp.value = selectedLabel();
+        }).observe(sel, { childList: true });
+
+        sel.addEventListener('change', () => { inp.value = selectedLabel(); });
+        setInterval(() => {
+            if (document.activeElement !== inp && inp.value !== selectedLabel()) {
+                inp.value = selectedLabel();
+            }
+        }, 400);
+
+        inp.value = selectedLabel();
+    }
+
+    makeSearchableSelect('supplierName', 'Search / Select Mill');
+    makeSearchableSelect('issueMillName', 'Search / Select Mill');
+    makeSearchableSelect('dyeingName', 'Search / Select Unit');
+    makeSearchableSelect('inwardCount', 'Search / Select Count');
+    makeSearchableSelect('issueCount', 'Search / Select Count');
+
+})();
 </script>
 </body>
 </html>

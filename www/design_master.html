@@ -202,6 +202,23 @@
             transform: translate(-50%, -50%); width: 10px; height: 10px;
             background: #4A7C59; border-radius: 50%;
         }
+
+        .count-search-wrap { position: relative; width: 100%; }
+        .count-search-list {
+            display: none; position: absolute; top: 100%; left: 0; right: 0;
+            background: #FFFFFF; border: 1px solid #4A7C59; border-radius: 8px;
+            max-height: 200px; overflow-y: auto; z-index: 9999;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15); margin-top: 2px;
+        }
+        .count-search-item {
+            padding: 10px 12px; font-size: 12px; font-weight: 600; color: #1E2B23;
+            border-bottom: 1px solid #E2E8E2; cursor: pointer;
+        }
+        .count-search-item:last-child { border-bottom: none; }
+        .count-search-item:hover, .count-search-item:active { background: #EAF0EA; }
+        .count-search-empty {
+            padding: 10px 12px; font-size: 11px; color: #64748B; text-align: center;
+        }
     </style>
 </head>
 <body>
@@ -241,12 +258,15 @@
             </div>
         </div>
 
-        <!-- Tab 2: Edit design (Dropdown Listed) -->
+        <!-- Tab 2: Edit design (Searchable Dropdown) -->
         <div id="editPane" class="mgmt-pane">
             <div class="form-row">
                 <div class="form-group">
                     <label>Select Design to Edit</label>
-                    <select id="editDesignSelect" onchange="loadDesignForEdit(this.value)" style="width: 100%;"></select>
+                    <div class="count-search-wrap">
+                        <input type="text" id="editDesignSelect" placeholder="Search / Select Design" autocomplete="off" style="width: 100%;">
+                        <div class="count-search-list" id="editDesignSelect_list"></div>
+                    </div>
                 </div>
                 <!-- Rename Design Input -->
                 <div class="form-group" style="flex: 1;">
@@ -259,12 +279,15 @@
             </div>
         </div>
 
-        <!-- Tab 3: Delete design (Dropdown Listed) -->
+        <!-- Tab 3: Delete design (Searchable Dropdown) -->
         <div id="deletePane" class="mgmt-pane">
             <div class="form-row">
                 <div class="form-group">
                     <label>Select Design to Delete</label>
-                    <select id="deleteDesignSelect" onchange="loadDesignForEdit(this.value)" style="width: 100%;"></select>
+                    <div class="count-search-wrap">
+                        <input type="text" id="deleteDesignSelect" placeholder="Search / Select Design" autocomplete="off" style="width: 100%;">
+                        <div class="count-search-list" id="deleteDesignSelect_list"></div>
+                    </div>
                 </div>
                 <div style="display: flex; gap: 6px; align-items: flex-end;">
                     <button class="action-btn btn-del" id="delBtn" onclick="deleteDesignWithConfirm()" style="height: 42px;">🗑️ Delete</button>
@@ -275,16 +298,17 @@
         <hr style="border: 0; height: 1px; background: #D1DED1; margin: 4px 0;">
 
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-bottom:4px;">
+            <button type="button" onclick="addCountDM()" style="background:#10B981;color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;">➕ Add Count</button>
             <button type="button" onclick="openCountDeleteModalDM()" style="background:#EF4444;color:#fff;border:none;padding:6px 12px;border-radius:6px;font-size:11px;font-weight:700;text-transform:uppercase;">🗑️ Count Delete</button>
         </div>
         <datalist id="dmCountsList"></datalist>
 
         <!-- 🟢 Auto-Populating Form Data 🟢 -->
         <div class="form-row">
-            <div class="form-group"><label>Warp 1 (Grnd / Base)</label><input type="text" id="warpCount" list="dmCountsList" placeholder="" onblur="autoSaveCountOnBlur(this.value)"></div>
-            <div class="form-group"><label>Warp 2 (Top Beam)</label><input type="text" id="warpCount2" list="dmCountsList" placeholder="" onblur="autoSaveCountOnBlur(this.value)"></div>
-            <div class="form-group"><label>Weft 1</label><input type="text" id="weftCount" list="dmCountsList" placeholder="" onblur="autoSaveCountOnBlur(this.value)"></div>
-            <div class="form-group"><label>Weft 2</label><input type="text" id="weftCount2" list="dmCountsList" placeholder="-" onblur="autoSaveCountOnBlur(this.value)"></div>
+            <div class="form-group"><label>Warp 1 (Grnd / Base)</label><div class="count-search-wrap"><input type="text" id="warpCount" placeholder="" autocomplete="off"><div class="count-search-list" id="warpCount_list"></div></div></div>
+            <div class="form-group"><label>Warp 2 (Top Beam)</label><div class="count-search-wrap"><input type="text" id="warpCount2" placeholder="" autocomplete="off"><div class="count-search-list" id="warpCount2_list"></div></div></div>
+            <div class="form-group"><label>Weft 1</label><div class="count-search-wrap"><input type="text" id="weftCount" placeholder="" autocomplete="off"><div class="count-search-list" id="weftCount_list"></div></div></div>
+            <div class="form-group"><label>Weft 2</label><div class="count-search-wrap"><input type="text" id="weftCount2" placeholder="-" autocomplete="off"><div class="count-search-list" id="weftCount2_list"></div></div></div>
         </div>
 
         <div class="form-row">
@@ -306,11 +330,16 @@
             <div class="form-group"><label>Onloom Width</label><input type="number" id="onloomWidth" step="0.01"></div>
             <div class="form-group"><label>Type of Process</label><input type="text" id="typeOfProcess" placeholder="e.g., Bleaching, Dyeing"></div>
         </div>
-        
-        <!-- 🟢 Dedicated Photo Upload Section with Design Selector 🟢 -->
-        <div class="form-group" style="margin-top: 6px; padding-top: 10px; border-top: 1px dashed #D1DED1;">
+    </div>
+
+    <!-- 🟢 Dedicated Photo Upload Section (Separate Box Below) 🟢 -->
+    <div class="form-section" style="margin-top: 4px;">
+        <div class="form-group">
             <label style="font-size: 11px; color: #2F4F38; margin-bottom: 4px; font-weight: 700;">🖼️ Upload Design Photo</label>
-            <select id="photoDesignSelect" onchange="loadDesignForEdit(this.value)" style="width: 100%; margin-bottom: 8px; border: 1px solid #D1DED1; padding: 10px; border-radius: 8px; font-size: 12px; font-weight: 600;"></select>
+            <div class="count-search-wrap" style="margin-bottom: 8px;">
+                <input type="text" id="photoDesignSelect" placeholder="Search / Select Design" autocomplete="off" style="width: 100%; border: 1px solid #D1DED1; padding: 10px; border-radius: 8px; font-size: 12px; font-weight: 600;">
+                <div class="count-search-list" id="photoDesignSelect_list"></div>
+            </div>
             <button type="button" class="custom-upload-btn" onclick="openChoiceModal()">📷 Take Photo / 🖼️ Choose from Gallery</button>
             
             <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden-file-input" onchange="handleFileSelect(this)">
@@ -552,6 +581,7 @@
         });
 
         loadDesignDropdowns();
+        ['editDesignSelect', 'deleteDesignSelect', 'photoDesignSelect'].forEach(setupSearchableDesignDropdown);
 
         document.querySelectorAll('input[name="weaveSelection"]').forEach((radioBtn) => {
             radioBtn.addEventListener("change", function(event) {
@@ -836,6 +866,19 @@
         if (window.supabaseSave) await window.supabaseSave(COUNT_MASTER_KEY, list);
     }
 
+    // Delete செய்த counts - design-ல் பழைய value இருந்தாலும் list-ல் வராது
+    const DELETED_COUNT_KEY = 'tex_deleted_counts';
+    const countId = (c) => String(c || '').trim().toLowerCase();
+
+    function getDeletedCounts() {
+        try { const v = JSON.parse(dmGet(DELETED_COUNT_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+    }
+
+    async function setDeletedCounts(list) {
+        dmSet(DELETED_COUNT_KEY, JSON.stringify(list));
+        if (window.supabaseSave) await window.supabaseSave(DELETED_COUNT_KEY, list);
+    }
+
     function getAllCountOptions() {
         const set = new Set(getCountMaster().map(c => String(c).trim()));
         let masters = [];
@@ -848,7 +891,8 @@
                 });
             });
         }
-        return Array.from(set).filter(Boolean).sort();
+        const deleted = new Set(getDeletedCounts().map(countId));
+        return Array.from(set).filter(c => c && !deleted.has(countId(c))).sort();
     }
 
     function renderCountDatalist() {
@@ -856,18 +900,19 @@
         if (dl) dl.innerHTML = getAllCountOptions().map(c => `<option value="${c}">`).join('');
     }
 
-    // 🟢 Auto Save Count Logic when user types & leaves input (blur)
-    window.autoSaveCountOnBlur = async function(val) {
-        let v = (val || '').trim();
-        if(!v) return;
-        const list = getCountMaster();
-        if(!list.includes(v)) {
-            list.push(v);
-            await setCountMaster(list);
-            renderCountDatalist();
-        }
+    // ➕ Add Count
+    window.addCountDM = async function() {
+        if (!checkUserPermission()) { alert("Access Denied!"); return; }
+        const v = (prompt('புதிய Count-ஐ உள்ளிடவும் (Enter new Count):') || '').trim();
+        if (!v) return;
+        if (getAllCountOptions().some(c => countId(c) === countId(v))) { alert(`'${v}' ஏற்கனவே உள்ளது.`); return; }
+        await setDeletedCounts(getDeletedCounts().filter(x => countId(x) !== countId(v)));
+        await setCountMaster([...getCountMaster().filter(x => countId(x) !== countId(v)), v]);
+        renderCountDatalist();
+        alert(`'${v}' சேர்க்கப்பட்டது (Added)! ✅`);
     };
-       window.openCountDeleteModalDM = function() {
+
+    window.openCountDeleteModalDM = function() {
         const allCounts = getAllCountOptions(); // 🟢 இங்கே மாற்றப்பட்டுள்ளது (getCountMaster() பதிலாக getAllCountOptions() பயன்பாடு)
         if (allCounts.length === 0) { alert('நீக்க Count எதுவும் இல்லை.'); return; }
         document.getElementById('countDelModal')?.remove();
@@ -906,14 +951,97 @@
 
     async function removeCountMaster(c) {
         if (!confirm(`'${c}' Count-ஐ Count list-ல் இருந்து நீக்கவா?`)) return;
-        await setCountMaster(getCountMaster().filter(x => x !== c));
+        if (!checkUserPermission()) { alert("Access Denied!"); return; }
+        await setDeletedCounts([...getDeletedCounts().filter(x => countId(x) !== countId(c)), c]);
+        await setCountMaster(getCountMaster().filter(x => countId(x) !== countId(c)));
         document.getElementById('countDelModal')?.remove();
         renderCountDatalist();
         alert(`'${c}' நீக்கப்பட்டது (Deleted)! ✅`);
     }
 
+    function setupSearchableCountDropdown(inputId) {
+        const input = document.getElementById(inputId);
+        const listBox = document.getElementById(inputId + '_list');
+        if (!input || !listBox) return;
+
+        const renderOptions = (filterText = '') => {
+            const q = String(filterText).trim().toLowerCase();
+            const counts = getAllCountOptions().filter(c => String(c).toLowerCase().includes(q));
+            listBox.innerHTML = '';
+
+            if (counts.length === 0) {
+                listBox.innerHTML = '<div class="count-search-empty">No matching count</div>';
+            } else {
+                counts.forEach(c => {
+                    const item = document.createElement('div');
+                    item.className = 'count-search-item';
+                    item.textContent = c;
+                    item.onmousedown = function(e) {
+                        e.preventDefault();
+                        input.value = c;
+                        listBox.style.display = 'none';
+                    };
+                    item.ontouchstart = function(e) {
+                        e.preventDefault();
+                        input.value = c;
+                        listBox.style.display = 'none';
+                    };
+                    listBox.appendChild(item);
+                });
+            }
+            listBox.style.display = 'block';
+        };
+
+        input.addEventListener('focus', () => renderOptions(''));
+        input.addEventListener('click', () => renderOptions(''));
+        input.addEventListener('input', () => renderOptions(input.value));
+        input.addEventListener('blur', () => {
+            setTimeout(() => { listBox.style.display = 'none'; }, 150);
+        });
+    }
+
+    function setupSearchableDesignDropdown(inputId) {
+        const input = document.getElementById(inputId);
+        const listBox = document.getElementById(inputId + '_list');
+        if (!input || !listBox) return;
+
+        const renderOptions = (filterText = '') => {
+            const q = cleanDesignName(filterText);
+            const list = designList.filter(d => !q || cleanDesignName(d).includes(q));
+            listBox.innerHTML = '';
+
+            if (list.length === 0) {
+                listBox.innerHTML = '<div class="count-search-empty">No matching design</div>';
+            } else {
+                list.forEach(d => {
+                    const item = document.createElement('div');
+                    item.className = 'count-search-item';
+                    item.textContent = d;
+                    const pick = function(e) {
+                        e.preventDefault();
+                        input.value = d;
+                        listBox.style.display = 'none';
+                        loadDesignForEdit(d);
+                    };
+                    item.onmousedown = pick;
+                    item.ontouchstart = pick;
+                    listBox.appendChild(item);
+                });
+            }
+            listBox.style.display = 'block';
+        };
+
+        input.addEventListener('focus', () => renderOptions(''));
+        input.addEventListener('click', () => renderOptions(''));
+        input.addEventListener('input', () => renderOptions(input.value));
+        input.addEventListener('blur', () => {
+            setTimeout(() => { listBox.style.display = 'none'; }, 150);
+        });
+    }
+
     function initCountTools() {
         renderCountDatalist();
+        ['warpCount', 'warpCount2', 'weftCount', 'weftCount2'].forEach(setupSearchableCountDropdown);
     }
     const startCountTools = () => (window.StorageDB && window.StorageDB.ready ? window.StorageDB.ready : Promise.resolve()).then(initCountTools);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startCountTools);
@@ -1216,20 +1344,13 @@
 
     function loadDesignDropdowns() {
         let dropdownIds = ['editDesignSelect', 'deleteDesignSelect', 'photoDesignSelect'];
-        let html = '<option value="">Select Design</option>';
-        designList.forEach(d => { html += `<option value="${d}">${d}</option>`; });
-        
-        dropdownIds.forEach(id => {
-            let el = document.getElementById(id);
-            if(el) el.innerHTML = html;
-        });
         
         let active = dmGet('selected_design_number');
         if(active && designList.includes(active)) { 
-            dropdownIds.forEach(id => { document.getElementById(id).value = active; });
+            dropdownIds.forEach(id => { let el = document.getElementById(id); if(el) el.value = active; });
             window.selectDesign(active); 
         } else if(designList.length > 0) { 
-            dropdownIds.forEach(id => { document.getElementById(id).value = designList[0]; });
+            dropdownIds.forEach(id => { let el = document.getElementById(id); if(el) el.value = designList[0]; });
             window.selectDesign(designList[0]); 
         } else { clearForm(); }
     }
