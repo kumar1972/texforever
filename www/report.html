@@ -496,6 +496,17 @@
                 border-top: 2px solid #000000 !important;
             }
         }
+        .ks-panel { display:flex; flex-direction:column; gap:8px; padding:8px; background:#FFFFFF; border:1px solid #E2E8E2; }
+        .ks-panel[hidden] { display:none; }
+        .ks-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+        .ks-card { border:1px solid #E2E8E2; border-radius:8px; padding:8px 4px; text-align:center; font-size:10px; font-weight:600; color:#4A554A; }
+        .ks-card b { display:block; font-size:14px; }
+        .ks-tools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+        .ks-tools input[type=search] { flex:1 1 160px; width:auto; }
+        .ks-tools label { display:flex; gap:4px; align-items:center; font-size:11px; font-weight:700; }
+        .ks-tools input[type=checkbox] { width:auto; }
+        .ks-tools button { border:1px solid #D1DED1; background:#F4F7F4; border-radius:8px; padding:6px 10px; font-size:11px; font-weight:700; cursor:pointer; }
+        .ks-mill, .ks-count { cursor:pointer; }
     </style>
 </head>
 
@@ -552,6 +563,20 @@
             </div>
         </div>
 
+        <div class="ks-panel" id="ksPanel" hidden>
+            <div class="ks-cards">
+                <div class="ks-card"><span id="ksInLabel">Total In (Kg)</span><b id="ksIn" style="color:#10B981;"></b></div>
+                <div class="ks-card"><span id="ksOutLabel">Total Out (Kg)</span><b id="ksOut" style="color:#D97706;"></b></div>
+                <div class="ks-card"><span id="ksBalLabel">Balance Stock (Kg)</span><b id="ksBal" style="color:#2F4F38;"></b></div>
+            </div>
+            <div class="ks-tools">
+                <input type="search" id="ksSearch" placeholder="Mill / Count search" oninput="ksSearchChanged()">
+                <label><input type="checkbox" id="ksOnlyStock" onchange="ksRefresh()"> <span id="ksOnlyLabel">Stock irukkurathu mattum</span></label>
+                <button type="button" onclick="ksToggleAll(true)">Expand All</button>
+                <button type="button" onclick="ksToggleAll(false)">Collapse All</button>
+            </div>
+        </div>
+
         <div class="table-container" id="tableWrapper">
             <table id="reportTable">
                 <thead id="tableHead"></thead>
@@ -586,12 +611,19 @@
     let allCombinedDesigns = [];
 
     function safeGetItem(key) {
-        try { return localStorage.getItem(key); } catch (e) { return null; }
+        try { return (window.StorageDB && typeof window.StorageDB.getItem === "function") ? window.StorageDB.getItem(key) : localStorage.getItem(key); } catch (e) { return null; }
     }
     function safeJSON(key, fallback) {
         const raw = safeGetItem(key);
         if (!raw) return fallback;
         try { return JSON.parse(raw); } catch (e) { return fallback; }
+    }
+    function firstRecords(...keys) {
+        for (const key of keys) {
+            const list = safeJSON(key, []);
+            if (Array.isArray(list) && list.length) return list;
+        }
+        return [];
     }
     function num(value) {
         const n = parseFloat(value);
@@ -763,6 +795,8 @@
 
         filterSection.style.display = (tabName === "KoraStock") ? "none" : "block";
         const filterVal = filter.value;
+        el("ksPanel").hidden = !KS_TEXT[tabName];
+        if (KS_TEXT[tabName]) ksSetPanel(tabName);
 
         if (tabName === "Analytics360") {
             title.innerText = "🌟 360° DESIGN LIFECYCLE";
@@ -779,7 +813,7 @@
 
         if (tabName === "KoraDyeing") {
             title.innerText = "🏭 KORA AT DYEING";
-            head.innerHTML = `<tr><th>Date</th><th>Unit</th><th>Design</th><th>Mill</th><th>Count</th><th>Kora (Kg)</th><th>Dye (Kg)</th><th>Bal (Kg)</th><th>Ex (Kg)</th><th>Status</th></tr>`;
+            head.innerHTML = `<tr><th>Design / Count</th><th>Kora (Kg)</th><th>Dye (Kg)</th><th>Bal (Kg)</th></tr>`;
             renderKoraDyeingTable(filterVal);
         } else if (tabName === "KoraStock") {
             title.innerText = "🧵 KORA STOCK";
@@ -787,7 +821,7 @@
             renderKoraStockTable();
         } else if (tabName === "Dyeing") {
             title.innerText = "🎨 DYEING BALANCE";
-            head.innerHTML = `<tr><th>Unit</th><th>Design</th><th>Color</th><th>Sent</th><th>Rcvd</th><th>Bal</th></tr>`;
+            head.innerHTML = `<tr><th>Unit / Design</th><th>Sent (Kg)</th><th>Rcvd (Kg)</th><th>Bal (Kg)</th></tr>`;
             renderDyeingTable(filterVal);
         } else if (tabName === "Invoice") {
             title.innerText = "📄 INVOICE REPORT";
@@ -796,73 +830,109 @@
         }
     };
 
+    const KS_TEXT = {
+        KoraStock: { cards: ["Total In (Kg)", "Total Out (Kg)", "Balance Stock (Kg)"], search: "Mill / Count search", only: "Stock irukkurathu mattum" },
+        KoraDyeing: { cards: ["Total Kora (Kg)", "Total Dye (Kg)", "Balance (Kg)"], search: "Design / Count / Unit / Mill search", only: "Balance irukkurathu mattum" },
+        Dyeing: { cards: ["Total Sent (Kg)", "Total Rcvd (Kg)", "Balance (Kg)"], search: "Unit / Design / Color search", only: "Balance irukkurathu mattum" }
+    };
+    let ksPanelTab = "";
+
+    function ksSetPanel(tab) {
+        const t = KS_TEXT[tab];
+        ["ksInLabel", "ksOutLabel", "ksBalLabel"].forEach((id, i) => { el(id).innerText = t.cards[i]; });
+        el("ksSearch").placeholder = t.search;
+        el("ksOnlyLabel").innerText = t.only;
+        if (ksPanelTab !== tab) { el("ksSearch").value = ""; el("ksOnlyStock").checked = false; ksPanelTab = tab; }
+    }
+
+    window.ksRefresh = function () {
+        if (window.currentTab === "KoraStock") renderKoraStockTable();
+        else switchTab(window.currentTab);
+    };
+
+    function ksNet(bal) {
+        if (bal < -0.005) return `<span class="badge-excess">Ex: ${Math.abs(bal).toFixed(3)}</span>`;
+        return `<span class="${bal > 0.005 ? 'badge-pending' : 'badge-stock'}">${bal > 0.005 ? bal.toFixed(3) : 'Settled'}</span>`;
+    }
+
+    // entries: { group, item, info, date, side: 0 (first column) or 1 (second), weight, detail }
+    function renderGrouped(entries, itemWord, latestFirst) {
+        const groups = new Map();
+        entries.forEach(e => {
+            const groupKey = e.group.toUpperCase(), itemKey = e.item.toUpperCase();
+            if (!groups.has(groupKey)) groups.set(groupKey, { name: e.group, items: new Map() });
+            const items = groups.get(groupKey).items;
+            if (!items.has(itemKey)) items.set(itemKey, { name: e.item, sum: [0, 0], info: new Set(), history: [] });
+            const row = items.get(itemKey);
+            row.sum[e.side] += e.weight;
+            if (e.info) row.info.add(e.info);
+            row.history.push(e);
+        });
+
+        const query = str(el("ksSearch").value).trim().toUpperCase();
+        const onlyBal = el("ksOnlyStock").checked;
+        const total = [0, 0];
+        let html = "";
+        ksMillNames = [];
+        const keys = Array.from(groups.keys());
+        if (latestFirst) keys.reverse(); else keys.sort();
+
+        keys.forEach(groupKey => {
+            const group = groups.get(groupKey);
+            const items = Array.from(group.items.entries()).filter(([itemKey, row]) => {
+                const text = [groupKey, itemKey, ...row.info].join(" ").toUpperCase();
+                if (query && !text.includes(query)) return false;
+                return !onlyBal || row.sum[0] - row.sum[1] > 0.005;
+            });
+            if (!items.length) return;
+
+            const openKey = window.currentTab + "|" + groupKey;
+            const g = ksMillNames.push(openKey) - 1;
+            const open = ksOpenMills.has(openKey);
+            const sum = [0, 0];
+            let rows = "";
+
+            items.forEach(([itemKey, row]) => {
+                const key = JSON.stringify([window.currentTab, groupKey, itemKey]);
+                const showHistory = ksOpenCounts.has(key);
+                sum[0] += row.sum[0]; sum[1] += row.sum[1];
+                const info = row.info.size ? `<br><small style="color:#6B756B;">${escapeHTML(Array.from(row.info).join(", "))}</small>` : "";
+                rows += `<tr class="ks-count" tabindex="0" data-key="${escapeHTML(key).replace(/"/g, "&quot;")}" ${open ? "" : "hidden"}><td style="text-align:left;padding-left:20px;"><span class="ks-arrow">${showHistory ? "▼" : "▶"} </span>${escapeHTML(row.name)}${info}</td><td style="color:#D97706;">${row.sum[0].toFixed(3)}</td><td style="color:#10B981;">${row.sum[1].toFixed(3)}</td><td>${ksNet(row.sum[0] - row.sum[1])}</td></tr>`;
+                if (open && showHistory) {
+                    row.history.sort((x, y) => x.date.localeCompare(y.date)).forEach(h => {
+                        rows += `<tr class="ks-history" style="background:#FAFAF7;"><td style="text-align:left;padding-left:34px;">${escapeHTML(ksDate(h.date))}${h.detail ? " · " + escapeHTML(h.detail) : ""}</td><td style="color:#D97706;">${h.side === 0 ? h.weight.toFixed(3) : ""}</td><td style="color:#10B981;">${h.side === 1 ? h.weight.toFixed(3) : ""}</td><td></td></tr>`;
+                    });
+                }
+            });
+
+            total[0] += sum[0]; total[1] += sum[1];
+            html += `<tr class="ks-mill" tabindex="0" data-mill="${g}" style="background:#EAF0EA;font-weight:bold;"><td style="text-align:left;padding-left:10px;color:#2F4F38;"><span class="ks-arrow">${open ? "▼" : "▶"} </span>${escapeHTML(group.name)} · ${items.length} ${itemWord}</td><td>${sum[0].toFixed(3)}</td><td>${sum[1].toFixed(3)}</td><td>${ksNet(sum[0] - sum[1])}</td></tr>` + rows;
+        });
+
+        const bal = total[0] - total[1];
+        el("ksIn").innerText = total[0].toFixed(3);
+        el("ksOut").innerText = total[1].toFixed(3);
+        el("ksBal").innerText = bal.toFixed(3);
+        el("tableBody").innerHTML = html || `<tr><td colspan="4" class="no-data">No records found.</td></tr>`;
+        el("tableFoot").innerHTML = html ? `<tr><td style="text-align:right;">Total:</td><td><b>${total[0].toFixed(3)}</b></td><td><b>${total[1].toFixed(3)}</b></td><td><b>${ksNet(bal)}</b></td></tr>` : "";
+    }
+
+    function designMatches(record, filterVal) {
+        return filterVal === "All" || cleanDesignName(record.designNo || record.designNumber) === cleanDesignName(filterVal);
+    }
+
     function renderKoraDyeingTable(filterVal) {
-        let koraOutward = safeJSON("kora_outward_records", null) || safeJSON("kora_issue_records", []);
-        const dyeingIssue = safeJSON("dyeing_issue_records", []);
-        const map = new Map();
-
-        function createEntry(dNo, cnt, date) {
-            const key = cleanDesignName(dNo) + "_" + str(cnt).trim().toLowerCase();
-            if (!map.has(key)) map.set(key, { date: date || "-", designNo: dNo || "-", count: cnt || "-", mill: new Set(), unit: new Set(), koraWt: 0, dyeWt: 0 });
-            return map.get(key);
+        const entries = [];
+        function add(r, side, weight) {
+            if (!r || !designMatches(r, filterVal)) return;
+            const design = str(r.designNo || r.designNumber || "-").trim();
+            const unit = str(r.dyeingName || r.unit).trim();
+            const mill = str(r.millName || r.mill).trim();
+            entries.push({ group: cleanDesignName(design) || "-", item: str(r.count || "-").trim(), info: [unit, mill].filter(Boolean).join(" - "), date: str(r.date), side, weight, detail: [unit, str(r.color).trim()].filter(Boolean).join(" - ") });
         }
-
-        koraOutward.forEach(k => {
-            if (!k) return;
-            const entry = createEntry(k.designNo || k.designNumber, k.count, k.date);
-            entry.koraWt += num(k.weight || k.issueWt || k.qty);
-            if (k.millName || k.mill) entry.mill.add(str(k.millName || k.mill).trim());
-            if (k.dyeingName || k.unit) entry.unit.add(str(k.dyeingName || k.unit).trim());
-        });
-
-        dyeingIssue.forEach(d => {
-            if (!d) return;
-            const entry = createEntry(d.designNo || d.designNumber, d.count, d.date);
-            entry.dyeWt += num(d.issueWt || d.orderWt);
-            if (d.millName || d.mill) entry.mill.add(str(d.millName || d.mill).trim());
-            if (d.unit || d.dyeingName) entry.unit.add(str(d.unit || d.dyeingName).trim());
-        });
-
-        const mappedData = Array.from(map.values()).map(item => {
-            const diff = item.koraWt - item.dyeWt;
-            item.balance = diff > 0.005 ? diff : 0;
-            item.excess = diff < -0.005 ? Math.abs(diff) : 0;
-            item.status = item.balance > 0.005 ? "Pending" : (item.excess > 0.005 ? "Excess" : "Settled");
-            item.millStr = item.mill.size ? Array.from(item.mill).join(", ") : "-";
-            item.unitStr = item.unit.size ? Array.from(item.unit).join(", ") : "-";
-            return item;
-        });
-
-        const body = el("tableBody"), foot = el("tableFoot");
-        body.innerHTML = ""; foot.innerHTML = "";
-        const filtered = filterVal !== "All" ? mappedData.filter(i => cleanDesignName(i.designNo) === cleanDesignName(filterVal)) : mappedData;
-
-        if (!filtered.length) {
-            body.innerHTML = `<tr><td colspan="10" class="no-data">No records found.</td></tr>`;
-            return;
-        }
-
-        let totalKora = 0, totalDye = 0;
-        filtered.slice().reverse().forEach(item => {
-            totalKora += item.koraWt; totalDye += item.dyeWt;
-            body.insertAdjacentHTML("beforeend", `
-                <tr>
-                    <td>${escapeHTML(item.date)}</td>
-                    <td><b>${escapeHTML(item.unitStr)}</b></td>
-                    <td><b>${escapeHTML(item.designNo)}</b></td>
-                    <td><b>${escapeHTML(item.millStr)}</b></td>
-                    <td>${escapeHTML(item.count)}</td>
-                    <td>${item.koraWt.toFixed(3)}</td>
-                    <td style="color:#10B981;font-weight:bold;">${item.dyeWt.toFixed(3)}</td>
-                    <td>${item.balance > 0 ? `<span class="badge-pending">${item.balance.toFixed(3)}</span>` : "-"}</td>
-                    <td>${item.excess > 0 ? `<span class="badge-excess">${item.excess.toFixed(3)}</span>` : "-"}</td>
-                    <td><span class="${item.status === 'Settled' ? 'badge-stock' : (item.status === 'Pending' ? 'badge-pending' : 'badge-excess')}">${item.status}</span></td>
-                </tr>
-            `);
-        });
-
-        const net = totalKora - totalDye;
-        foot.innerHTML = `<tr><td colspan="5" style="text-align:right;">Total:</td><td><b>${totalKora.toFixed(3)}</b></td><td style="color:#10B981;"><b>${totalDye.toFixed(3)}</b></td><td><b style="color:#DC2626;">${net > 0.005 ? net.toFixed(3) : '-'}</b></td><td><b style="color:#D97706;">${net < -0.005 ? Math.abs(net).toFixed(3) : '-'}</b></td><td></td></tr>`;
+        firstRecords("kora_issue_records", "kora_outward_records").forEach(k => add(k, 0, num(k && (k.weight || k.issueWt || k.qty))));
+        safeJSON("dyeing_issue_records", []).forEach(d => add(d, 1, num(d && (d.issueWt || d.orderWt))));
+        renderGrouped(entries, "count", true);
     }
 
     function render360Analytics(filterVal) {
@@ -873,7 +943,7 @@
             return;
         }
         const cleanD = cleanDesignName(filterVal);
-        const orders = safeJSON("party_orders_data", []), koraIssues = safeJSON("kora_outward_records", []) || safeJSON("kora_issue_records", []), weaving = safeJSON("weaving_master_data", []), despatch = safeJSON("despatch_records", []);
+        const orders = safeJSON("party_orders_data", []), koraIssues = firstRecords("kora_issue_records", "kora_outward_records"), weaving = safeJSON("weaving_master_data", []), despatch = safeJSON("despatch_records", []);
 
         const totalOrderMtrs = orders.filter(o => cleanDesignName(o.designNumber || o.designNo) === cleanD).reduce((s, o) => s + num(o.orderMtr || o.productionMeter || o.meters), 0);
         const totalKoraKg = koraIssues.filter(k => cleanDesignName(k.designNo || k.designNumber) === cleanD).reduce((s, k) => s + num(k.weight || k.issueWt || k.qty), 0);
@@ -897,80 +967,121 @@
         `;
     }
 
+    const ksOpenMills = new Set(), ksOpenCounts = new Set();
+    let ksMillNames = [];
+
+    function ksDate(value) {
+        const m = str(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : (str(value) || "-");
+    }
+
+    function ksBadge(bal) {
+        return `<span class="${bal >= 0 ? 'badge-stock' : 'badge-pending'}">${bal.toFixed(3)}</span>`;
+    }
+
     function renderKoraStockTable() {
-        const inwards = safeJSON("kora_stock_records", []) || safeJSON("kora_inward_records", []);
-        const issues = safeJSON("kora_outward_records", []) || safeJSON("kora_issue_records", []);
         const millMap = new Map();
 
-        inwards.forEach(item => {
-            if (!item) return;
-            const mill = str(item.millName || item.supplier || item.mill || "General").trim();
-            const count = str(item.count || "Unknown").trim();
+        function add(item, type, weight) {
+            const mill = str(item.millName || item.supplier || item.mill || "General").trim().toUpperCase();
+            const count = str(item.count || "Unknown").trim().toUpperCase();
             if (!millMap.has(mill)) millMap.set(mill, new Map());
-            if (!millMap.get(mill).has(count)) millMap.get(mill).set(count, { inward: 0, issued: 0 });
-            millMap.get(mill).get(count).inward += num(item.weight || item.qty);
-        });
-
-        issues.forEach(item => {
-            if (!item) return;
-            const mill = str(item.millName || item.supplier || item.mill || "General").trim();
-            const count = str(item.count || "Unknown").trim();
-            if (!millMap.has(mill)) millMap.set(mill, new Map());
-            if (!millMap.get(mill).has(count)) millMap.get(mill).set(count, { inward: 0, issued: 0 });
-            millMap.get(mill).get(count).issued += num(item.weight || item.issueWt || item.qty);
-        });
-
-        const body = el("tableBody"), foot = el("tableFoot");
-        body.innerHTML = ""; foot.innerHTML = "";
-
-        if (millMap.size === 0) {
-            body.innerHTML = `<tr><td colspan="4" class="no-data">No stock records found.</td></tr>`;
-            return;
+            if (!millMap.get(mill).has(count)) millMap.get(mill).set(count, { inward: 0, issued: 0, history: [] });
+            const data = millMap.get(mill).get(count);
+            data[type === "In" ? "inward" : "issued"] += weight;
+            const detail = type === "In" ? "" : [item.designNo || item.designNumber, item.dyeingName || item.unit].filter(Boolean).join(" - ");
+            data.history.push({ date: str(item.date), type, weight, detail });
         }
 
-        let grandIn = 0, grandOut = 0;
+        firstRecords("kora_stock_records", "kora_inward_records").forEach(item => { if (item) add(item, "In", num(item.weight || item.qty)); });
+        firstRecords("kora_issue_records", "kora_outward_records").forEach(item => { if (item) add(item, "Out", num(item.weight || item.issueWt || item.qty)); });
+
+        const query = str(el("ksSearch").value).trim().toUpperCase();
+        const onlyStock = el("ksOnlyStock").checked;
+        const body = el("tableBody"), foot = el("tableFoot");
+        let html = "", grandIn = 0, grandOut = 0;
+        ksMillNames = [];
+
         Array.from(millMap.keys()).sort().forEach(mill => {
-            body.insertAdjacentHTML("beforeend", `<tr style="background:#EAF0EA;font-weight:bold;"><td colspan="4" style="text-align:left;padding-left:10px;color:#2F4F38;">MILL: ${escapeHTML(mill.toUpperCase())}</td></tr>`);
-            let millIn = 0, millOut = 0;
-            Array.from(millMap.get(mill).keys()).sort().forEach(count => {
-                const data = millMap.get(mill).get(count);
-                const bal = data.inward - data.issued;
-                millIn += data.inward; millOut += data.issued;
-                body.insertAdjacentHTML("beforeend", `<tr><td style="text-align:left;padding-left:20px;">↳ ${escapeHTML(count)}</td><td style="color:#10B981;">${data.inward.toFixed(3)}</td><td style="color:#D97706;">${data.issued.toFixed(3)}</td><td><span class="${bal >= 0 ? 'badge-stock' : 'badge-pending'}">${bal.toFixed(3)}</span></td></tr>`);
+            const counts = Array.from(millMap.get(mill).keys()).sort().filter(count => {
+                const d = millMap.get(mill).get(count);
+                if (query && !mill.includes(query) && !count.includes(query)) return false;
+                return !onlyStock || d.inward - d.issued > 0.0005;
             });
+            if (!counts.length) return;
+
+            const m = ksMillNames.push(mill) - 1;
+            const open = ksOpenMills.has(mill);
+            let millIn = 0, millOut = 0, rows = "";
+
+            counts.forEach(count => {
+                const d = millMap.get(mill).get(count);
+                const key = JSON.stringify([mill, count]);
+                const showHistory = ksOpenCounts.has(key);
+                millIn += d.inward; millOut += d.issued;
+                rows += `<tr class="ks-count" tabindex="0" data-key="${escapeHTML(key).replace(/"/g, "&quot;")}" ${open ? "" : "hidden"}><td style="text-align:left;padding-left:20px;"><span class="ks-arrow">${showHistory ? "▼" : "▶"} </span>${escapeHTML(count)}</td><td style="color:#10B981;">${d.inward.toFixed(3)}</td><td style="color:#D97706;">${d.issued.toFixed(3)}</td><td>${ksBadge(d.inward - d.issued)}</td></tr>`;
+                if (open && showHistory) {
+                    d.history.sort((x, y) => x.date.localeCompare(y.date)).forEach(h => {
+                        rows += `<tr class="ks-history" style="background:#FAFAF7;"><td style="text-align:left;padding-left:34px;">${escapeHTML(ksDate(h.date))}${h.detail ? " · " + escapeHTML(h.detail) : ""}</td><td style="color:#10B981;">${h.type === "In" ? h.weight.toFixed(3) : ""}</td><td style="color:#D97706;">${h.type === "Out" ? h.weight.toFixed(3) : ""}</td><td></td></tr>`;
+                    });
+                }
+            });
+
             grandIn += millIn; grandOut += millOut;
+            html += `<tr class="ks-mill" tabindex="0" data-mill="${m}" style="background:#EAF0EA;font-weight:bold;"><td style="text-align:left;padding-left:10px;color:#2F4F38;"><span class="ks-arrow">${open ? "▼" : "▶"} </span>${escapeHTML(mill)} · ${counts.length} count</td><td>${millIn.toFixed(3)}</td><td>${millOut.toFixed(3)}</td><td>${ksBadge(millIn - millOut)}</td></tr>` + rows;
         });
 
         const grandBal = grandIn - grandOut;
-        foot.innerHTML = `<tr><td style="text-align:right;">Total:</td><td style="color:#10B981;"><b>${grandIn.toFixed(3)}</b></td><td style="color:#D97706;"><b>${grandOut.toFixed(3)}</b></td><td><span class="${grandBal >= 0 ? 'badge-stock' : 'badge-pending'}"><b>${grandBal.toFixed(3)}</b></span></td></tr>`;
+        el("ksIn").innerText = grandIn.toFixed(3);
+        el("ksOut").innerText = grandOut.toFixed(3);
+        el("ksBal").innerText = grandBal.toFixed(3);
+        body.innerHTML = html || `<tr><td colspan="4" class="no-data">No stock records found.</td></tr>`;
+        foot.innerHTML = html ? `<tr><td style="text-align:right;">Total:</td><td style="color:#10B981;"><b>${grandIn.toFixed(3)}</b></td><td style="color:#D97706;"><b>${grandOut.toFixed(3)}</b></td><td><b>${ksBadge(grandBal)}</b></td></tr>` : "";
+    }
+    window.renderKoraStockTable = renderKoraStockTable;
+
+    window.ksSearchChanged = function () {
+        ksRefresh();
+        if (el("ksSearch").value.trim()) window.ksToggleAll(true);
+    };
+
+    window.ksToggleAll = function (open) {
+        if (open) ksMillNames.forEach(m => ksOpenMills.add(m));
+        else { ksOpenMills.clear(); ksOpenCounts.clear(); }
+        ksRefresh();
+    };
+
+    function ksRowAction(event) {
+        const row = event.target.closest("tr.ks-mill, tr.ks-count");
+        if (!row) return;
+        const isMill = row.classList.contains("ks-mill");
+        const set = isMill ? ksOpenMills : ksOpenCounts;
+        const key = isMill ? ksMillNames[row.dataset.mill] : row.dataset.key;
+        if (set.has(key)) set.delete(key); else set.add(key);
+        ksRefresh();
+    }
+    el("tableBody").addEventListener("click", ksRowAction);
+    el("tableBody").addEventListener("keydown", e => { if (e.key === "Enter") ksRowAction(e); });
+
+    // Preview / Excel: all mill and count rows, without date history
+    function exportTableHTML(table) {
+        const copy = table.cloneNode(true);
+        copy.querySelectorAll(".ks-history, .ks-arrow").forEach(n => n.remove());
+        copy.querySelectorAll("tr[hidden]").forEach(n => n.removeAttribute("hidden"));
+        return copy.outerHTML;
     }
 
     function renderDyeingTable(filterVal) {
-        const issues = safeJSON("dyeing_issue_records", []), receives = safeJSON("dyeing_receive_records", []);
-        const unitMap = new Map();
-
-        issues.forEach(iss => {
-            if (!iss) return;
-            const unit = str(iss.unit || iss.dyeingName || "Unknown").trim();
-            const designNo = iss.designNo || iss.designNumber || "-";
-            const color = str(iss.color || "-") + " (" + str(iss.count || "") + ")";
-            const key = unit + "_" + cleanDesignName(designNo) + "_" + color;
-            if (!unitMap.has(key)) unitMap.set(key, { unit, designNo, color, sentWt: 0, rcvdWt: 0 });
-            unitMap.get(key).sentWt += num(iss.issueWt || iss.orderWt);
-        });
-
-        receives.forEach(rcv => {
-            if (!rcv) return;
-            const unit = str(rcv.unit || rcv.dyeingName || "Unknown").trim();
-            const designNo = rcv.designNo || rcv.designNumber || "-";
-            const color = str(rcv.color || "-") + " (" + str(rcv.count || "") + ")";
-            const key = unit + "_" + cleanDesignName(designNo) + "_" + color;
-            if (!unitMap.has(key)) unitMap.set(key, { unit, designNo, color, sentWt: 0, rcvdWt: 0 });
-            unitMap.get(key).rcvdWt += num(rcv.receivedWt || rcv.netWt);
-        });
-
-        const data = Array.from(unitMap.values()).map(item => { item.balance = item.sentWt - item.rcvdWt; return item; });
-        generateBalanceHTML(data, filterVal, ["unit", "designNo", "color", "sentWt", "rcvdWt", "balance"], "balance", "Kg");
+        const entries = [];
+        function add(r, side, weight) {
+            if (!r || !designMatches(r, filterVal)) return;
+            const design = cleanDesignName(r.designNo || r.designNumber) || "-";
+            const color = str(r.color || "-").trim() + " (" + str(r.count).trim() + ")";
+            entries.push({ group: str(r.unit || r.dyeingName || "Unknown").trim(), item: design + " · " + color, info: "", date: str(r.date), side, weight, detail: side === 0 ? "Issue" : "Receive" });
+        }
+        safeJSON("dyeing_issue_records", []).forEach(i => add(i, 0, num(i && (i.issueWt || i.orderWt))));
+        safeJSON("dyeing_receive_records", []).forEach(r => add(r, 1, num(r && (r.receivedWt || r.netWt))));
+        renderGrouped(entries, "color", false);
     }
 
     function renderInvoiceTable(filterVal) {
@@ -1039,7 +1150,7 @@
     window.previewReport = function () {
         const titleEl = el("reportTitle"), filterEl = el("designFilter"), table = el("reportTable"), content = el("previewContent"), modal = el("previewModal");
         if (!table || !content || !modal) return;
-        content.innerHTML = `<div style="text-align:center;margin-bottom:15px;"><h2 style="color:#2F4F38;font-size:16px;">${escapeHTML(titleEl?.innerText || '')}</h2><p style="font-size:11px;">Filter: ${escapeHTML(filterEl?.value || '')}</p></div>${table.outerHTML}`;
+        content.innerHTML = `<div style="text-align:center;margin-bottom:15px;"><h2 style="color:#2F4F38;font-size:16px;">${escapeHTML(titleEl?.innerText || '')}</h2><p style="font-size:11px;">Filter: ${escapeHTML(filterEl?.value || '')}</p></div>${exportTableHTML(table)}`;
         modal.style.display = "flex";
     };
 
@@ -1049,13 +1160,14 @@
     window.exportToExcel = function () {
         const table = el("reportTable");
         if (!table) return;
-        const blob = new Blob(["\ufeff", table.outerHTML], { type: "application/vnd.ms-excel;charset=utf-8;" });
+        const blob = new Blob(["\ufeff", exportTableHTML(table)], { type: "application/vnd.ms-excel;charset=utf-8;" });
         const url = URL.createObjectURL(blob), link = document.createElement("a");
         link.href = url; link.download = (window.currentTab || "Report") + ".xls";
         document.body.appendChild(link); link.click(); document.body.removeChild(link);
     };
 
-    function initializeReport() {
+    async function initializeReport() {
+        if (window.StorageDB && window.StorageDB.ready) await window.StorageDB.ready;
         loadDesignFilter();
         const params = new URLSearchParams(window.location.search);
         const initialTab = params.get("tab") || "KoraDyeing";
