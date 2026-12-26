@@ -1,31 +1,23 @@
+
 // ============================================================
-// TEX FOR EVER 
-// sw.js
-// PWA + OFFLINE ALL PAGES + LOCAL-FIRST + CLOUD READY
-// ============================================================
-//
-// ✅ All ERP HTML pages pre-cached
-// ✅ CSS / JS / Images runtime cached
-// ✅ Offline navigation
-// ✅ Online Network First
-// ✅ Offline Cache Fallback
-// ✅ Supabase API NOT cached
-// ✅ Old TEX FOR EVER caches cleaned
-// ✅ Service Worker update support
+// TEX FOREVER - SERVICE WORKER V30
+// FULL OFFLINE + SAFE AUTO UPDATE + LOCAL FIRST
 // ============================================================
 
 "use strict";
 
 // ============================================================
-// VERSION (Updated to v10 so Chrome detects changes)
+// VERSION
 // ============================================================
-const CACHE_VERSION = "v29"; 
+
+const CACHE_VERSION = "v30";
 const CACHE_NAME = "texforever-erp-" + CACHE_VERSION;
 const APP_SHELL_CACHE = "texforever-shell-" + CACHE_VERSION;
 
 // ============================================================
-// ALL ERP FILES
+// ALL ERP FILES - ORIGINAL LIST PRESERVED
 // ============================================================
+
 const APP_SHELL = [
     "./book.html",
     "./config.js",
@@ -81,177 +73,120 @@ const APP_SHELL = [
     "./weaving.html",
     "./weaving_receive.html",
     "./weft_entry.html",
-    "./yarn_calc.html",
+    "./yarn_calc.html"
 ];
 
 // ============================================================
-// INSTALL
+// INSTALL - COMPLETE APP SHELL CACHE
 // ============================================================
 
-self.addEventListener(
-    "install",
-    event => {
+self.addEventListener("install", event => {
 
-        console.log(
-            "📦 TEX FOR EVER SW installing:",
-            CACHE_NAME
+    console.log("TEXFOREVER V30 Installing...");
+
+    event.waitUntil((async () => {
+
+        const cache = await caches.open(APP_SHELL_CACHE);
+
+        const failedFiles = [];
+
+        for (const file of APP_SHELL) {
+
+            try {
+
+                const response = await fetch(file, {
+                    cache: "reload"
+                });
+
+                if (response.ok && response.type === "basic") {
+
+                    await cache.put(file, response);
+
+                    console.log("Cached:", file);
+
+                } else {
+
+                    failedFiles.push(file);
+
+                    console.warn("Cache failed:", file);
+                }
+
+            } catch (error) {
+
+                failedFiles.push(file);
+
+                console.warn("Offline cache failed:", file, error);
+            }
+        }
+
+        // Do not activate a partially downloaded update.
+        if (failedFiles.length > 0) {
+
+            console.error("V30 incomplete. Missing files:", failedFiles);
+
+            await caches.delete(APP_SHELL_CACHE);
+
+            throw new Error("V30 installation incomplete");
+        }
+
+        console.log("TEXFOREVER V30 App Shell Ready");
+
+        await self.skipWaiting();
+
+    })());
+
+});
+
+
+// ============================================================
+// ACTIVATE - SAFE OLD CACHE CLEANUP
+// ============================================================
+
+self.addEventListener("activate", event => {
+
+    console.log("TEXFOREVER V30 Activated");
+
+    event.waitUntil((async () => {
+
+        const cacheNames = await caches.keys();
+
+        await Promise.all(
+
+            cacheNames.map(async name => {
+
+                if (
+                    name.startsWith("texforever-") &&
+                    name !== CACHE_NAME &&
+                    name !== APP_SHELL_CACHE
+                ) {
+
+                    console.log("Removing old cache:", name);
+
+                    await caches.delete(name);
+                }
+            })
+
         );
 
-        event.waitUntil(
-            caches.open(
-                APP_SHELL_CACHE
-            )
-            .then(
-                async cache => {
-                    console.log(
-                        "📥 Caching all ERP pages..."
-                    );
+        await self.clients.claim();
 
-                    for (
-                        const file of APP_SHELL
-                    ) {
-                        try {
-                            const response =
-                                await fetch(
-                                    file,
-                                    {
-                                        cache:
-                                            "no-cache"
-                                    }
-                                );
+        console.log("TEXFOREVER V30 Ready");
 
-                            if (
-                                response.ok
-                            ) {
-                                await cache.put(
-                                    file,
-                                    response
-                                );
-                                console.log(
-                                    "✅ Cached:",
-                                    file
-                                );
-                            } else {
-                                console.warn(
-                                    "⚠️ Not cached:",
-                                    file,
-                                    response.status
-                                );
-                            }
+    })());
 
-                        } catch (error) {
-                            console.warn(
-                                "⚠️ Cache failed:",
-                                file,
-                                error
-                            );
-                        }
-                    }
-                }
-            )
-            .then(
-                () => {
-                    console.log(
-                        "✅ TEX FOR EVER pages cached"
-                    );
-                    return self.skipWaiting();
-                }
-            )
-            .catch(
-                error => {
-                    console.error(
-                        "❌ Service Worker install error:",
-                        error
-                    );
-                }
-            )
-        );
-    }
-);
+});
 
 
 // ============================================================
-// ACTIVATE
-// ============================================================
-
-self.addEventListener(
-    "activate",
-    event => {
-
-        console.log(
-            "⚡ TEX FOR EVER SW activated:",
-            CACHE_NAME
-        );
-
-        event.waitUntil(
-            caches.keys()
-            .then(
-                cacheNames => {
-                    return Promise.all(
-                        cacheNames.map(
-                            cacheName => {
-                                if (
-                                    cacheName.startsWith(
-                                        "texforever-"
-                                    ) &&
-                                    cacheName !==
-                                        CACHE_NAME &&
-                                    cacheName !==
-                                        APP_SHELL_CACHE
-                                ) {
-                                    console.log(
-                                        "🗑️ Removing old cache:",
-                                        cacheName
-                                    );
-                                    return caches.delete(
-                                        cacheName
-                                    );
-                                }
-                                return Promise.resolve();
-                            }
-                        )
-                    );
-                }
-            )
-            .then(
-                () => {
-                    return self.clients.claim();
-                }
-            )
-        );
-    }
-);
-
-
-// ============================================================
-// SAME ORIGIN CHECK
-// ============================================================
-
-function isSameOrigin(request) {
-    try {
-        return (
-            new URL(
-                request.url
-            ).origin ===
-            self.location.origin
-        );
-    } catch (error) {
-        return false;
-    }
-}
-
-
-// ============================================================
-// CLOUD / API CHECK (UPDATED FOR SUPABASE)
+// CLOUD / API EXCLUSION
 // ============================================================
 
 function isCloudRequest(request) {
-    const url =
-        request.url.toLowerCase();
+
+    const url = request.url.toLowerCase();
 
     return (
         url.includes("/api/") ||
-        // Supabase API endpoints
         url.includes("supabase.co") ||
         url.includes("supabase.in")
     );
@@ -259,139 +194,80 @@ function isCloudRequest(request) {
 
 
 // ============================================================
-// NAVIGATION
+// SAME ORIGIN
 // ============================================================
 
-async function handleNavigation(
-    request
-) {
+function isSameOrigin(request) {
+
     try {
-        const networkResponse =
-            await fetch(request, { cache: "no-cache" });
 
-        if (
-            networkResponse &&
-            networkResponse.ok
-        ) {
-            const cache =
-                await caches.open(
-                    CACHE_NAME
-                );
+        return new URL(request.url).origin === self.location.origin;
 
-            await cache.put(
-                request,
-                networkResponse.clone()
-            );
-
-            return networkResponse;
-        }
     } catch (error) {
-        console.log(
-            "📴 Network unavailable:",
-            request.url
-        );
+
+        return false;
     }
-
-    const cached =
-        await caches.match(
-            request
-        );
-
-    if (cached) {
-        return cached;
-    }
-
-    const shellCached =
-        await caches.match(
-            request,
-            {
-                cacheName:
-                    APP_SHELL_CACHE
-            }
-        );
-
-    if (shellCached) {
-        return shellCached;
-    }
-
-    // Same page, different ?query (e.g. design_list.html?type=kora) -> use the cached page
-    const looseCached =
-        await caches.match(
-            request,
-            { ignoreSearch: true }
-        );
-
-    if (looseCached) {
-        return looseCached;
-    }
-
-    // 🔴 Fixed the Syntax Error here (Added closing brace '}' for the function)
-    return new Response(
-        "TEX FOR EVER: இந்தப் பக்கம் இன்னும் ஆஃப்லைனில் பதிவிறக்கம் செய்யப்படவில்லை. தயவுசெய்து இன்டர்நெட்டை ஆன் செய்து இந்தப் பக்கத்தை ஒருமுறை பார்வையிடவும்.",
-        {
-            status: 503,
-            headers: {
-                "Content-Type": "text/plain; charset=utf-8"
-            }
-        }
-    );
-} // <-- This brace was missing in your code!
+}
 
 
 // ============================================================
-// STATIC FILE REQUEST
+// CACHE LOOKUP
 // ============================================================
 
-async function handleStaticRequest(
-    request
-) {
+async function getCached(request) {
+
+    let cached = await caches.match(request);
+
+    if (cached) return cached;
+
+    cached = await caches.match(request, {
+        cacheName: APP_SHELL_CACHE
+    });
+
+    if (cached) return cached;
+
+    return await caches.match(request, {
+        ignoreSearch: true
+    });
+}
+
+
+// ============================================================
+// NAVIGATION - NETWORK FIRST
+// ============================================================
+
+async function handleNavigation(request) {
+
     try {
-        const networkResponse =
-            await fetch(request, { cache: "no-cache" });
 
-        if (
-            networkResponse &&
-            networkResponse.status ===
-                200 &&
-            networkResponse.type ===
-                "basic"
-        ) {
-            const cache =
-                await caches.open(
-                    CACHE_NAME
-                );
+        const response = await fetch(request, {
+            cache: "no-cache"
+        });
 
-            await cache.put(
-                request,
-                networkResponse.clone()
-            );
+        if (response && response.ok) {
+
+            const cache = await caches.open(CACHE_NAME);
+
+            await cache.put(request, response.clone());
         }
 
-        return networkResponse;
+        return response;
+
     } catch (error) {
-        console.log(
-            "📴 Offline resource:",
-            request.url
-        );
 
-        const cached =
-            await caches.match(
-                request
-            );
+        console.log("Offline navigation:", request.url);
 
-        if (cached) {
-            return cached;
-        }
+        const cached = await getCached(request);
+
+        if (cached) return cached;
 
         return new Response(
-            "TEX FOR EVER offline.\n\n" +
-            "This resource is not cached.",
+            "TEXFOREVER OFFLINE\n\nஇந்தப் பக்கம் இன்னும் Offline-ல் சேமிக்கப்படவில்லை. Internet ON செய்து ஒருமுறை திறக்கவும்.",
             {
                 status: 503,
                 headers: {
-                    "Content-Type":
-                        "text/plain; charset=utf-8"
-                    }
+                    "Content-Type": "text/plain; charset=utf-8"
+                }
             }
         );
     }
@@ -399,178 +275,219 @@ async function handleStaticRequest(
 
 
 // ============================================================
-// FETCH
+// STATIC FILE - NETWORK FIRST + CACHE FALLBACK
 // ============================================================
 
-self.addEventListener(
-    "fetch",
-    event => {
-        const request =
-            event.request;
+async function handleStaticRequest(request) {
+
+    try {
+
+        const response = await fetch(request, {
+            cache: "no-cache"
+        });
 
         if (
-            request.method !== "GET"
+            response &&
+            response.status === 200 &&
+            response.type === "basic"
         ) {
-            return;
+
+            const cache = await caches.open(CACHE_NAME);
+
+            await cache.put(request, response.clone());
         }
 
-        if (
-            !request.url.startsWith(
-                "http"
-            )
-        ) {
-            return;
-        }
+        return response;
 
-        if (
-            isCloudRequest(
-                request
-            )
-        ) {
-            return;
-        }
+    } catch (error) {
 
-        if (
-            !isSameOrigin(
-                request
-            )
-        ) {
-            const host = new URL(request.url).hostname;
-            const cacheableCdn =
-                host === "cdn.jsdelivr.net" ||
-                host === "cdnjs.cloudflare.com" ||
-                host === "fonts.googleapis.com" ||
-                host === "fonts.gstatic.com" ||
-                host === "www.gstatic.com";
-            if (cacheableCdn) {
-                event.respondWith(
-                    caches.match(request).then(hit =>
-                        hit ||
-                        fetch(request).then(res => {
-                            if (res && (res.ok || res.type === "opaque")) {
-                                const copy = res.clone();
-                                caches.open(CACHE_NAME).then(c => c.put(request, copy));
-                            }
-                            return res;
-                        })
-                    )
-                );
-            }
-            return;
-        }
+        console.log("Offline resource:", request.url);
 
-        if (
-            request.mode ===
-                "navigate" ||
-            request.destination ===
-                "document"
-        ) {
-            event.respondWith(
-                handleNavigation(
-                    request
-                )
-            );
-            return;
-        }
+        const cached = await getCached(request);
 
-        event.respondWith(
-            handleStaticRequest(
-                request
-            )
-        );
+        if (cached) return cached;
+
+        return new Response("TEXFOREVER Offline Resource Not Cached", {
+            status: 503
+        });
     }
-);
+}
+
+
+// ============================================================
+// CDN CACHE
+// ============================================================
+
+function isCacheableCDN(request) {
+
+    try {
+
+        const host = new URL(request.url).hostname;
+
+        return [
+            "cdn.jsdelivr.net",
+            "cdnjs.cloudflare.com",
+            "fonts.googleapis.com",
+            "fonts.gstatic.com",
+            "www.gstatic.com"
+        ].includes(host);
+
+    } catch (error) {
+
+        return false;
+    }
+}
+
+
+async function handleCDN(request) {
+
+    const cached = await caches.match(request);
+
+    if (cached) {
+
+        fetchAndUpdateCDN(request);
+
+        return cached;
+    }
+
+    try {
+
+        const response = await fetch(request);
+
+        if (response && (response.ok || response.type === "opaque")) {
+
+            const cache = await caches.open(CACHE_NAME);
+
+            await cache.put(request, response.clone());
+        }
+
+        return response;
+
+    } catch (error) {
+
+        return new Response("CDN Resource Offline", {
+            status: 503
+        });
+    }
+}
+
+
+async function fetchAndUpdateCDN(request) {
+
+    try {
+
+        const response = await fetch(request);
+
+        if (response && (response.ok || response.type === "opaque")) {
+
+            const cache = await caches.open(CACHE_NAME);
+
+            await cache.put(request, response);
+        }
+
+    } catch (error) {
+
+        console.log("CDN background update skipped");
+    }
+}
+
+
+// ============================================================
+// FETCH HANDLER
+// ============================================================
+
+self.addEventListener("fetch", event => {
+
+    const request = event.request;
+
+    if (request.method !== "GET") return;
+
+    if (!request.url.startsWith("http")) return;
+
+    // Never cache cloud or database requests.
+    if (isCloudRequest(request)) return;
+
+    // External CDN resources.
+    if (!isSameOrigin(request)) {
+
+        if (isCacheableCDN(request)) {
+
+            event.respondWith(handleCDN(request));
+        }
+
+        return;
+    }
+
+    // HTML pages.
+    if (
+        request.mode === "navigate" ||
+        request.destination === "document"
+    ) {
+
+        event.respondWith(handleNavigation(request));
+
+        return;
+    }
+
+    // CSS, JS, images and other static files.
+    event.respondWith(handleStaticRequest(request));
+
+});
 
 
 // ============================================================
 // MESSAGE HANDLER
 // ============================================================
 
-self.addEventListener(
-    "message",
-    event => {
-        if (
-            !event.data
-        ) {
-            return;
-        }
+self.addEventListener("message", event => {
 
-        if (
-            event.data.type ===
-            "SKIP_WAITING"
-        ) {
-            console.log(
-                "🔄 TEXFOREVER: Force update"
+    if (!event.data) return;
+
+    if (event.data.type === "SKIP_WAITING") {
+
+        console.log("TEXFOREVER: Update requested");
+
+        event.waitUntil(self.skipWaiting());
+    }
+
+    if (event.data.type === "CLEAR_TEXFOREVER_CACHE") {
+
+        event.waitUntil((async () => {
+
+            const names = await caches.keys();
+
+            await Promise.all(
+
+                names
+                    .filter(name => name.startsWith("texforever-"))
+                    .map(name => caches.delete(name))
+
             );
-            self.skipWaiting();
-        }
 
-        if (
-            event.data.type ===
-            "CLEAR_TEXFOREVER_CACHE"
-        ) {
-            event.waitUntil(
-                caches.keys()
-                .then(
-                    cacheNames => {
-                        return Promise.all(
-                            cacheNames
-                                .filter(
-                                    name =>
-                                        name.startsWith(
-                                            "texforever-"
-                                        )
-                                )
-                                .map(
-                                    name =>
-                                        caches.delete(
-                                            name
-                                        )
-                                )
-                        );
-                    }
-                )
-                .then(
-                    () => {
-                        console.log(
-                            "🧹 TEX FOR EVER caches cleared"
-                        );
-                    }
-                )
-            );
-        }
+            console.log("TEXFOREVER caches cleared");
+
+        })());
     }
-);
+
+});
 
 
 // ============================================================
-// ERROR
+// ERROR HANDLING
 // ============================================================
 
-self.addEventListener(
-    "error",
-    event => {
-        console.error(
-            "❌ TEX FOR EVER SW Error:",
-            event.error
-        );
-    }
-);
+self.addEventListener("error", event => {
+
+    console.error("TEXFOREVER SW Error:", event.error);
+
+});
 
 
-// ============================================================
-// UNHANDLED PROMISE
-// ============================================================
+self.addEventListener("unhandledrejection", event => {
 
-self.addEventListener(
-    "unhandledrejection",
-    event => {
-        console.error(
-            "❌ TEX FOR EVER SW Promise Error:",
-            event.reason
-        );
-    }
-);
+    console.error("TEXFOREVER SW Promise Error:", event.reason);
+
+});
 
 
 // ============================================================
@@ -578,6 +495,6 @@ self.addEventListener(
 // ============================================================
 
 console.log(
-    "🚀 TEX FOR EVER Service Worker Ready:",
+    "TEXFOREVER SERVICE WORKER V30 READY:",
     CACHE_NAME
 );
