@@ -136,15 +136,16 @@
         }
         
         .section-badge {
-            position: absolute;
-            top: -12px;
-            left: 15px;
+            display: block;
+            width: fit-content;
+            margin: 0 auto 14px auto;
             background: #4A7C59;
             color: #FFF;
-            font-size: 10px;
+            font-size: 14px;
             font-weight: 700;
-            padding: 4px 12px;
-            border-radius: 12px;
+            text-align: center;
+            padding: 6px 20px;
+            border-radius: 14px;
             letter-spacing: 0.5px;
             text-transform: uppercase;
             box-shadow: 0 4px 8px rgba(74, 124, 89, 0.25);
@@ -159,6 +160,9 @@
         }
         
         .form-row.full { grid-template-columns: 1fr; }
+        .form-row.cols-3 { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+        .form-row.cols-4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+        .form-row.cols-3 input, .form-row.cols-4 input { padding-left: 6px; padding-right: 6px; }
 
         .form-group { display: flex; flex-direction: column; gap: 4px; }
         .form-group label { font-size: 10px; font-weight: 600; color: #4A554A; }
@@ -334,11 +338,21 @@
        
       <div class="section-badge">📥 Inward ( வரவு ) Stock</div>
         
-        <div class="form-row">
+        <div class="form-row cols-3">
             <div class="form-group">
                 <label>Date</label>
                 <input type="date" id="inwardDate">
             </div>
+            <div class="form-group">
+                <label>Invoice No</label>
+                <input type="text" id="inwardInvoiceNo" placeholder="No">
+            </div>
+            <div class="form-group">
+                <label>Bags</label>
+                <input type="number" id="inwardBags" placeholder="0">
+            </div>
+        </div>
+        <div class="form-row full">
             <div class="form-group">
                 <label id="supplierLabel">Source / Mill Name</label>
                 <div class="input-group-btn">
@@ -366,11 +380,25 @@
     <div class="form-section">
         <div class="section-badge issue">📤 Outward ( செலவு )Issue</div>
         
-        <div class="form-row">
+        <div class="form-row cols-4">
             <div class="form-group">
                 <label>Issue Date</label>
                 <input type="date" id="issueDate">
             </div>
+            <div class="form-group">
+                <label>Slip No</label>
+                <input type="text" id="issueSlipNo" placeholder="No">
+            </div>
+            <div class="form-group">
+                <label>Bags</label>
+                <input type="number" id="issueBags" placeholder="0">
+            </div>
+            <div class="form-group">
+                <label>Cones</label>
+                <input type="number" id="issueCones" placeholder="0">
+            </div>
+        </div>
+        <div class="form-row full">
             <div class="form-group">
                 <label>Dyeing / Unit Name</label>
                 <div class="input-group-btn">
@@ -447,6 +475,8 @@
                     <thead>
                         <tr>
                             <th>Date</th>
+                            <th>Invoice No</th>
+                            <th>Bags</th>
                             <th>Source / Mill Name</th>
                             <th>Count</th>
                             <th>Weight</th>
@@ -476,6 +506,9 @@
                     <thead>
                         <tr>
                             <th>Date</th>
+                            <th>Slip No</th>
+                            <th>Bags</th>
+                            <th>Cones</th>
                             <th>Mill</th>
                             <th>Unit</th>
                             <th>Design</th>
@@ -914,6 +947,8 @@ async function saveInward() {
     let supplier = document.getElementById('supplierName').value.trim();
     let count = document.getElementById('inwardCount').value.trim();
     let weight = parseFloat(document.getElementById('inwardWt').value) || 0;
+    let invoiceNo = document.getElementById('inwardInvoiceNo').value.trim();
+    let bags = document.getElementById('inwardBags').value.trim();
     
     let cb = document.getElementById('top_completed_status'); let isCompleted = cb ? cb.checked : false;
 
@@ -940,17 +975,18 @@ async function saveInward() {
         let idx = records.findIndex(r => r.id == editingInwardId);
         if(idx !== -1) {
             records[idx].date = dateVal; records[idx].supplier = supplier; records[idx].count = count;
-            records[idx].weight = weight.toFixed(3); records[idx].status = isCompleted ? 'completed' : 'running';
+            records[idx].weight = weight.toFixed(3); records[idx].invoiceNo = invoiceNo; records[idx].bags = bags; records[idx].status = isCompleted ? 'completed' : 'running';
         }
         editingInwardId = null; alert("Kora Stock Updated to Cloud Successfully! ✅☁️");
     } else {
-        records.push({ id: Date.now() + Math.random(), date: dateVal, supplier: supplier, count: count, weight: weight.toFixed(3), status: isCompleted ? 'completed' : 'running' });
+        records.push({ id: Date.now() + Math.random(), date: dateVal, supplier: supplier, count: count, weight: weight.toFixed(3), invoiceNo: invoiceNo, bags: bags, status: isCompleted ? 'completed' : 'running' });
         alert("Kora Stock Added to Cloud Successfully! ✅☁️");
     }
 
     syncDataToCloud('kora_stock_records', records);
     
     document.getElementById('supplierName').value = ''; document.getElementById('inwardCount').value = ''; document.getElementById('inwardWt').value = '';
+    document.getElementById('inwardInvoiceNo').value = ''; document.getElementById('inwardBags').value = '';
     if(cb) cb.checked = false; 
     
     loadMillSuggestions(); loadCountSuggestions(); refreshAllTables();
@@ -966,6 +1002,9 @@ async function saveIssue() {
     let dNo = document.getElementById('designNo').value;
     let count = document.getElementById('issueCount').value.trim();
     let issueWt = parseFloat(document.getElementById('issueWt').value) || 0;
+    let slipNo = document.getElementById('issueSlipNo').value.trim();
+    let bags = document.getElementById('issueBags').value.trim();
+    let cones = document.getElementById('issueCones').value.trim();
     
     let cb = document.getElementById('top_completed_status'); let isCompleted = cb ? cb.checked : false;
 
@@ -994,11 +1033,12 @@ async function saveIssue() {
         if(idx !== -1) {
             issues[idx].date = dateVal; issues[idx].dyeingName = dyeingName; issues[idx].millName = issueMillName; 
             issues[idx].designNo = dNo; issues[idx].count = count; issues[idx].issueWt = issueWt.toFixed(3);
+            issues[idx].slipNo = slipNo; issues[idx].bags = bags; issues[idx].cones = cones;
             issues[idx].status = isCompleted ? 'completed' : 'running';
         }
         editingIssueId = null; alert("Kora Issue Updated to Cloud Successfully! ✅☁️");
     } else {
-        issues.push({ id: Date.now() + Math.random(), date: dateVal, dyeingName: dyeingName, millName: issueMillName, designNo: dNo, count: count, issueWt: issueWt.toFixed(3), status: isCompleted ? 'completed' : 'running' });
+        issues.push({ id: Date.now() + Math.random(), date: dateVal, dyeingName: dyeingName, millName: issueMillName, designNo: dNo, count: count, issueWt: issueWt.toFixed(3), slipNo: slipNo, bags: bags, cones: cones, status: isCompleted ? 'completed' : 'running' });
         alert("Kora Yarn Issued to Cloud Successfully! ✅☁️");
     }
 
@@ -1013,6 +1053,7 @@ async function saveIssue() {
 
     document.getElementById('dyeingName').value = ''; document.getElementById('issueMillName').value = ''; 
     document.getElementById('designNo').value = ''; document.getElementById('designSearchInput').value = ''; document.getElementById('issueCount').value = ''; document.getElementById('issueWt').value = '';
+    document.getElementById('issueSlipNo').value = ''; document.getElementById('issueBags').value = ''; document.getElementById('issueCones').value = '';
     if(cb) cb.checked = false; 
     
     loadUnitSuggestions(); loadMillSuggestions(); loadCountSuggestions(); refreshAllTables();
@@ -1059,25 +1100,25 @@ function refreshAllTables() {
 
     let inBody = document.getElementById('inwardHistoryBody'); inBody.innerHTML = '';
     if(inwards.length === 0) {
-        inBody.innerHTML = `<tr><td colspan="6" style="padding:20px; color:#4A554A;">No inward records found.</td></tr>`;
+        inBody.innerHTML = `<tr><td colspan="8" style="padding:20px; color:#4A554A;">No inward records found.</td></tr>`;
     } else {
         [...inwards].reverse().forEach(item => {
             let dObj = new Date(item.date); let dStr = ("0"+dObj.getDate()).slice(-2)+"/"+("0"+(dObj.getMonth()+1)).slice(-2)+"/"+dObj.getFullYear();
             if(!item.status) item.status = "running"; let statusColor = item.status === 'running' ? '#D97706' : '#526E51';
             let statusBtn = item.status === 'running' ? `<button class="action-complete" onclick="toggleInwardStatus(${item.id}, 'completed')">Complete</button>` : `<button class="action-running" onclick="toggleInwardStatus(${item.id}, 'running')">Running</button>`;
-            inBody.innerHTML += `<tr><td>${dStr}</td><td style="text-align:left;"><b>${item.supplier}</b></td><td>${item.count}</td><td style="font-weight:bold; color:#10B981;">${item.weight}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('inwardModal'); editInward(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteInward(${item.id})">🗑️</button></td></tr>`;
+            inBody.innerHTML += `<tr><td>${dStr}</td><td>${escKora(item.invoiceNo || '-')}</td><td>${escKora(item.bags || '-')}</td><td style="text-align:left;"><b>${item.supplier}</b></td><td>${item.count}</td><td style="font-weight:bold; color:#10B981;">${item.weight}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('inwardModal'); editInward(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteInward(${item.id})">🗑️</button></td></tr>`;
         });
     }
 
     let outBody = document.getElementById('issueHistoryBody'); outBody.innerHTML = '';
     if(issues.length === 0) {
-        outBody.innerHTML = `<tr><td colspan="8" style="padding:20px; color:#4A554A;">No issue records found.</td></tr>`;
+        outBody.innerHTML = `<tr><td colspan="11" style="padding:20px; color:#4A554A;">No issue records found.</td></tr>`;
     } else {
         [...issues].reverse().forEach(item => {
             let dObj = new Date(item.date); let dStr = ("0"+dObj.getDate()).slice(-2)+"/"+("0"+(dObj.getMonth()+1)).slice(-2)+"/"+dObj.getFullYear();
             if(!item.status) item.status = "running"; let statusColor = item.status === 'running' ? '#D97706' : '#526E51';
             let statusBtn = item.status === 'running' ? `<button class="action-complete" onclick="toggleIssueStatus(${item.id}, 'completed')">Complete</button>` : `<button class="action-running" onclick="toggleIssueStatus(${item.id}, 'running')">Running</button>`;
-            outBody.innerHTML += `<tr><td>${dStr}</td><td>${item.millName || '-'}</td><td><b>${item.dyeingName}</b></td><td><b style="color:#2F4F38;">${item.designNo}</b></td><td>${item.count}</td><td style="font-weight:bold; color:#D97706;">${item.issueWt}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('issueModal'); editIssue(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteIssue(${item.id})">🗑️</button></td></tr>`;
+            outBody.innerHTML += `<tr><td>${dStr}</td><td>${escKora(item.slipNo || '-')}</td><td>${escKora(item.bags || '-')}</td><td>${escKora(item.cones || '-')}</td><td>${item.millName || '-'}</td><td><b>${item.dyeingName}</b></td><td><b style="color:#2F4F38;">${item.designNo}</b></td><td>${item.count}</td><td style="font-weight:bold; color:#D97706;">${item.issueWt}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('issueModal'); editIssue(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteIssue(${item.id})">🗑️</button></td></tr>`;
         });
     }
 }
@@ -1088,6 +1129,7 @@ function editInward(id) {
     if(rec) {
         editingInwardId = id; document.getElementById('inwardDate').value = rec.date; document.getElementById('supplierName').value = rec.supplier;
         document.getElementById('inwardCount').value = rec.count; document.getElementById('inwardWt').value = rec.weight;
+        document.getElementById('inwardInvoiceNo').value = rec.invoiceNo || ''; document.getElementById('inwardBags').value = rec.bags || '';
         let cb = document.getElementById('top_completed_status'); if(cb) cb.checked = (rec.status === 'completed');
         document.getElementById('saveInwardBtn').innerText = "🔄 Update Kora Stock"; window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1111,6 +1153,7 @@ function editIssue(id) {
         let searchInput = document.getElementById('designSearchInput');
         if(searchInput) searchInput.value = rec.designNo;
         document.getElementById('issueCount').value = rec.count; document.getElementById('issueWt').value = rec.issueWt;
+        document.getElementById('issueSlipNo').value = rec.slipNo || ''; document.getElementById('issueBags').value = rec.bags || ''; document.getElementById('issueCones').value = rec.cones || '';
         let cb = document.getElementById('top_completed_status'); if(cb) cb.checked = (rec.status === 'completed');
         onDesignSelect(rec.designNo); document.getElementById('saveIssueBtn').innerText = "🔄 Update Issue"; document.getElementById('dyeingName').scrollIntoView({behavior: 'smooth'});
     }
@@ -1173,6 +1216,8 @@ function printInwardHistory() {
         total += parseFloat(r.weight) || 0;
         rows += '<tr>' +
             '<td style="' + KORA_PRINT_CELL + '">' + fmtKoraDate(r.date) + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.invoiceNo || '-') + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.bags || '-') + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' text-align:left;">' + escKora(r.supplier) + '</td>' +
             '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.count) + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' font-weight:bold;">' + escKora(r.weight) + '</td>' +
@@ -1182,7 +1227,7 @@ function printInwardHistory() {
 
     koraPrintDoc(
         'Inward History (வரவு)',
-        ['Date', 'Source / Mill Name', 'Count', 'Weight (KG)', 'Status'],
+        ['Date', 'Invoice No', 'Bags', 'Source / Mill Name', 'Count', 'Weight (KG)', 'Status'],
         rows,
         'Total Weight: ' + total.toFixed(3) + ' KG'
     );
@@ -1201,6 +1246,9 @@ function printIssueHistory() {
         total += parseFloat(r.issueWt) || 0;
         rows += '<tr>' +
             '<td style="' + KORA_PRINT_CELL + '">' + fmtKoraDate(r.date) + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.slipNo || '-') + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.bags || '-') + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.cones || '-') + '</td>' +
             '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.millName || '-') + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' text-align:left;">' + escKora(r.dyeingName) + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' font-weight:bold;">' + escKora(r.designNo) + '</td>' +
@@ -1212,7 +1260,7 @@ function printIssueHistory() {
 
     koraPrintDoc(
         'Issue History (செலவு)',
-        ['Date', 'Mill', 'Unit', 'Design', 'Count', 'Weight (KG)', 'Status'],
+        ['Date', 'Slip No', 'Bags', 'Cones', 'Mill', 'Unit', 'Design', 'Count', 'Weight (KG)', 'Status'],
         rows,
         'Total Weight: ' + total.toFixed(3) + ' KG'
     );
