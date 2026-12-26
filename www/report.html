@@ -928,7 +928,7 @@
             const design = str(r.designNo || r.designNumber || "-").trim();
             const unit = str(r.dyeingName || r.unit).trim();
             const mill = str(r.millName || r.mill).trim();
-            entries.push({ group: cleanDesignName(design) || "-", item: str(r.count || "-").trim(), info: [unit, mill].filter(Boolean).join(" - "), date: str(r.date), side, weight, detail: [unit, str(r.color).trim()].filter(Boolean).join(" - ") });
+            entries.push({ group: "# " + (cleanDesignName(design).replace(/^#\s*/, "") || "-"), item: str(r.count || "-").trim(), info: [unit, mill].filter(Boolean).join(" - "), date: str(r.date), side, weight, detail: [unit, str(r.color).trim()].filter(Boolean).join(" - ") });
         }
         firstRecords("kora_issue_records", "kora_outward_records").forEach(k => add(k, 0, num(k && (k.weight || k.issueWt || k.qty))));
         safeJSON("dyeing_issue_records", []).forEach(d => add(d, 1, num(d && (d.issueWt || d.orderWt))));
@@ -1077,7 +1077,7 @@
             if (!r || !designMatches(r, filterVal)) return;
             const design = cleanDesignName(r.designNo || r.designNumber) || "-";
             const color = str(r.color || "-").trim() + " (" + str(r.count).trim() + ")";
-            entries.push({ group: str(r.unit || r.dyeingName || "Unknown").trim(), item: design + " · " + color, info: "", date: str(r.date), side, weight, detail: side === 0 ? "Issue" : "Receive" });
+            entries.push({ group: str(r.unit || r.dyeingName || "Unknown").trim(), item: "# " + design.replace(/^#\s*/, "") + " · " + color, info: "", date: str(r.date), side, weight, detail: side === 0 ? "Issue" : "Receive" });
         }
         safeJSON("dyeing_issue_records", []).forEach(i => add(i, 0, num(i && (i.issueWt || i.orderWt))));
         safeJSON("dyeing_receive_records", []).forEach(r => add(r, 1, num(r && (r.receivedWt || r.netWt))));
