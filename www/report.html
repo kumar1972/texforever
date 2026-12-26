@@ -748,7 +748,7 @@
 
         let html = "";
         items.forEach(function(d){
-            let label = d === "All" ? " " : d;
+            let label = d === "All" ? "All Designs (மொத்தம்)" : d;
             let safeVal = String(d).replace(/'/g, "\\'");
             html += `<div onclick="selectDesignItem('${safeVal}')" style="padding: 10px 14px; cursor: pointer; font-size: 11px; font-weight: 700; color: #1E2B23; background: #FFFFFF; border-bottom: 1px solid #F1F5F9;" onmouseover="this.style.background='#F8FAF8'" onmouseout="this.style.background='#FFFFFF'">${label}</div>`;
         });
