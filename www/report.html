@@ -921,6 +921,11 @@
         return filterVal === "All" || cleanDesignName(record.designNo || record.designNumber) === cleanDesignName(filterVal);
     }
 
+    // Return from Dyeing entries are saved with the inward stock, marked type "return"
+    function koraReturns() {
+        return safeJSON("kora_stock_records", []).filter(r => r && r.type === "return").map(r => Object.assign({ millName: r.supplier }, r));
+    }
+
     function renderKoraDyeingTable(filterVal) {
         const entries = [];
         function add(r, side, weight) {
@@ -931,6 +936,7 @@
             entries.push({ group: "# " + (cleanDesignName(design).replace(/^#\s*/, "") || "-"), item: str(r.count || "-").trim(), info: [unit, mill].filter(Boolean).join(" - "), date: str(r.date), side, weight, detail: [unit, str(r.color).trim()].filter(Boolean).join(" - ") });
         }
         firstRecords("kora_issue_records", "kora_outward_records").forEach(k => add(k, 0, num(k && (k.weight || k.issueWt || k.qty))));
+        koraReturns().forEach(k => add(k, 0, -num(k.weight)));
         safeJSON("dyeing_issue_records", []).forEach(d => add(d, 1, num(d && (d.issueWt || d.orderWt))));
         renderGrouped(entries, "count", true);
     }
@@ -946,7 +952,8 @@
         const orders = safeJSON("party_orders_data", []), koraIssues = firstRecords("kora_issue_records", "kora_outward_records"), weaving = safeJSON("weaving_master_data", []), despatch = safeJSON("despatch_records", []);
 
         const totalOrderMtrs = orders.filter(o => cleanDesignName(o.designNumber || o.designNo) === cleanD).reduce((s, o) => s + num(o.orderMtr || o.productionMeter || o.meters), 0);
-        const totalKoraKg = koraIssues.filter(k => cleanDesignName(k.designNo || k.designNumber) === cleanD).reduce((s, k) => s + num(k.weight || k.issueWt || k.qty), 0);
+        const totalKoraKg = koraIssues.filter(k => cleanDesignName(k.designNo || k.designNumber) === cleanD).reduce((s, k) => s + num(k.weight || k.issueWt || k.qty), 0)
+            - koraReturns().filter(k => cleanDesignName(k.designNo) === cleanD).reduce((s, k) => s + num(k.weight), 0);
         const totalWovenMtrs = weaving.filter(w => cleanDesignName(w.designNo || w.designNumber) === cleanD).reduce((s, w) => s + num(w.weavingMts || w.meters), 0);
         const totalDespatchMtrs = despatch.filter(d => cleanDesignName(d.designNo || d.designNumber) === cleanD).reduce((s, d) => s + num(d.mtr || d.meters), 0);
 
@@ -989,7 +996,8 @@
             if (!millMap.get(mill).has(count)) millMap.get(mill).set(count, { inward: 0, issued: 0, history: [] });
             const data = millMap.get(mill).get(count);
             data[type === "In" ? "inward" : "issued"] += weight;
-            const detail = type === "In" ? "" : [item.designNo || item.designNumber, item.dyeingName || item.unit].filter(Boolean).join(" - ");
+            const source = [item.designNo || item.designNumber, item.dyeingName || item.unit].filter(Boolean).join(" - ");
+            const detail = item.type === "return" ? ["Return", source].filter(Boolean).join(" - ") : (type === "In" ? "" : source);
             data.history.push({ date: str(item.date), type, weight, detail });
         }
 

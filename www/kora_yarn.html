@@ -317,6 +317,9 @@
         .sd-item:last-child { border-bottom: 0; }
         .sd-item:hover, .sd-item:active, .sd-item.sd-active { background: #E6F0E8; color: #2F4F38; }
         .sd-empty { padding: 10px 12px; font-size: 11px; color: #64748B; text-align: center; }
+        .in-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+        .in-tab { border:1px solid #D1DED1; background:#FFFFFF; color:#1E2B23; border-radius:10px; padding:10px 6px; font-size:11px; font-weight:700; cursor:pointer; font-family:inherit; }
+        .in-tab.active { background:#4A7A5A; border-color:#4A7A5A; color:#FFFFFF; }
     </style>
 </head>
 <body>
@@ -336,6 +339,11 @@
 
     <div class="form-section" style="margin-top: 10px;">
        
+      <div class="in-tabs">
+          <button type="button" class="in-tab active" id="tabInward" onclick="showInwardTab('inward')">📥 Inward</button>
+          <button type="button" class="in-tab" id="tabReturn" onclick="showInwardTab('return')">↩️ Return from Dyeing</button>
+      </div>
+      <div id="inwardPane">
       <div class="section-badge">📥 Inward ( வரவு ) Stock</div>
         
         <div class="form-row cols-3">
@@ -375,6 +383,46 @@
             </div>
         </div>
         <button class="btn-main" id="saveInwardBtn" onclick="saveInward()">✅ Save Kora Stock</button>
+      </div>
+      <div id="returnPane" style="display:none;">
+        <div class="section-badge">↩️ Return from Dyeing</div>
+        <div class="form-row cols-4">
+            <div class="form-group"><label>Return Date</label><input type="date" id="returnDate"></div>
+            <div class="form-group"><label>Slip No</label><input type="text" id="returnSlipNo" placeholder="No"></div>
+            <div class="form-group"><label>Bags</label><input type="number" id="returnBags" placeholder="0"></div>
+            <div class="form-group"><label>Cones</label><input type="number" id="returnCones" placeholder="0"></div>
+        </div>
+        <div class="form-row full">
+            <div class="form-group">
+                <label>Dyeing / Unit Name</label>
+                <div class="input-group-btn">
+                    <select id="returnDyeingName"><option value="">Select Unit</option></select>
+                    <button type="button" class="btn-add-inline" onclick="addMasterUnit('returnDyeingName')">+ Add</button>
+                    <button type="button" class="btn-del-inline" onclick="deleteMasterItem('unit')" title="Delete Unit">🗑️</button>
+                </div>
+            </div>
+        </div>
+        <div class="form-row full">
+            <div class="form-group">
+                <label>Mill Name (From where yarn was taken)</label>
+                <div class="input-group-btn"><select id="returnMillName"><option value="">Select Mill</option></select></div>
+            </div>
+        </div>
+        <div class="form-row full">
+            <div class="form-group">
+                <label>Design Number</label>
+                <div class="input-group-btn"><select id="returnDesignNo"><option value="">Select Design No</option></select></div>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Yarn Count</label>
+                <div class="input-group-btn"><select id="returnCount"><option value="">Select Count</option></select></div>
+            </div>
+            <div class="form-group"><label>Return Weight (KG)</label><input type="number" id="returnWt" placeholder="0.000" step="0.001"></div>
+        </div>
+        <button class="btn-main" id="saveReturnBtn" onclick="saveReturn()">✅ Save Return</button>
+      </div>
     </div>
 
     <div class="form-section">
@@ -533,6 +581,50 @@
 <script>
 let editingInwardId = null;
 let editingIssueId = null;
+let editingReturnId = null;
+
+function showInwardTab(tab) {
+    let isReturn = tab === 'return';
+    document.getElementById('inwardPane').style.display = isReturn ? 'none' : '';
+    document.getElementById('returnPane').style.display = isReturn ? '' : 'none';
+    document.getElementById('tabInward').classList.toggle('active', !isReturn);
+    document.getElementById('tabReturn').classList.toggle('active', isReturn);
+}
+
+function setSelectOptions(id, html) {
+    let el = document.getElementById(id), old = el.value;
+    el.innerHTML = html;
+    if (old) el.value = old;
+}
+
+async function saveReturn() {
+    if (!checkUserPermission()) { alert("Access Denied! You do not have permission to save return on this page. ❌"); return; }
+    let v = id => document.getElementById(id).value.trim();
+    let data = { type: 'return', date: v('returnDate'), slipNo: v('returnSlipNo'), bags: v('returnBags'), cones: v('returnCones'),
+        dyeingName: v('returnDyeingName'), supplier: v('returnMillName'), designNo: v('returnDesignNo'), count: v('returnCount') };
+    let weight = parseFloat(v('returnWt')) || 0;
+    if (!data.date || !data.dyeingName || !data.supplier || !data.designNo || !data.count || weight <= 0) { alert("Please fill all details for return (Unit, Mill, Design, Count, Weight)!"); return; }
+    data.weight = weight.toFixed(3);
+
+    let records = JSON.parse(window.StorageDB.getItem('kora_stock_records')) || [];
+    if (editingReturnId) {
+        let rec = records.find(r => r.id == editingReturnId);
+        if (rec) Object.assign(rec, data);
+        editingReturnId = null; alert("Return Updated to Cloud Successfully! ✅☁️");
+    } else {
+        records.push(Object.assign({ id: Date.now() + Math.random(), status: 'running' }, data));
+        alert("Return Added to Kora Stock Successfully! ✅☁️");
+    }
+    syncDataToCloud('kora_stock_records', records);
+
+    ['returnSlipNo', 'returnBags', 'returnCones', 'returnDyeingName', 'returnMillName', 'returnDesignNo', 'returnCount', 'returnWt'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('saveReturnBtn').innerText = "✅ Save Return";
+    loadUnitSuggestions(); loadMillSuggestions(); loadCountSuggestions(); refreshAllTables();
+}
+
+function returnNote(r) {
+    return r.type === 'return' ? ['↩️ Return', r.dyeingName, r.designNo, r.cones ? r.cones + ' cones' : ''].filter(Boolean).join(' · ') : '';
+}
 let allCombinedDesigns = [];
 
 function checkUserPermission() {
@@ -556,6 +648,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     document.getElementById('inwardDate').valueAsDate = new Date();
     document.getElementById('issueDate').valueAsDate = new Date();
+    document.getElementById('returnDate').valueAsDate = new Date();
     
     loadMillSuggestions();
     loadUnitSuggestions();
@@ -665,6 +758,7 @@ function loadMillSuggestions() {
     
     document.getElementById('supplierName').innerHTML = html;
     document.getElementById('issueMillName').innerHTML = html;
+    setSelectOptions('returnMillName', html);
 
     if(supVal) document.getElementById('supplierName').value = supVal;
     if(issMillVal) document.getElementById('issueMillName').value = issMillVal;
@@ -683,6 +777,7 @@ function loadUnitSuggestions() {
     Array.from(unitSet).sort().forEach(u => { html += `<option value="${u}">${u}</option>`; });
     
     document.getElementById('dyeingName').innerHTML = html;
+    setSelectOptions('returnDyeingName', html);
     if(dyeVal) document.getElementById('dyeingName').value = dyeVal;
 }
 
@@ -714,6 +809,7 @@ function loadCountSuggestions() {
 
     document.getElementById('inwardCount').innerHTML = html;
     document.getElementById('issueCount').innerHTML = html;
+    setSelectOptions('returnCount', html);
 
     if (inVal) document.getElementById('inwardCount').value = inVal;
     if (issVal) document.getElementById('issueCount').value = issVal;
@@ -798,6 +894,7 @@ async function loadDesignDropdown() {
         let html = '<option value="">Select Design No</option>';
         allCombinedDesigns.forEach(d => { html += `<option value="${d}">${d}</option>`; });
         select.innerHTML = html;
+        setSelectOptions('returnDesignNo', html);
     }
 
     let activeDesign = storeRaw("selected_design_number");
@@ -959,6 +1056,7 @@ async function saveInward() {
 
     if(editingInwardId === null && cleanSupplier) {
         let alreadyExists = records.some(r => {
+            if (r.type === 'return') return false;
             let rSup = r.supplier ? r.supplier.replace('#', '').trim().toLowerCase() : '';
             let rCount = r.count ? r.count.trim().toLowerCase() : '';
             return rSup === cleanSupplier && rCount === count.trim().toLowerCase();
@@ -1106,7 +1204,7 @@ function refreshAllTables() {
             let dObj = new Date(item.date); let dStr = ("0"+dObj.getDate()).slice(-2)+"/"+("0"+(dObj.getMonth()+1)).slice(-2)+"/"+dObj.getFullYear();
             if(!item.status) item.status = "running"; let statusColor = item.status === 'running' ? '#D97706' : '#526E51';
             let statusBtn = item.status === 'running' ? `<button class="action-complete" onclick="toggleInwardStatus(${item.id}, 'completed')">Complete</button>` : `<button class="action-running" onclick="toggleInwardStatus(${item.id}, 'running')">Running</button>`;
-            inBody.innerHTML += `<tr><td>${dStr}</td><td>${escKora(item.invoiceNo || '-')}</td><td>${escKora(item.bags || '-')}</td><td style="text-align:left;"><b>${item.supplier}</b></td><td>${item.count}</td><td style="font-weight:bold; color:#10B981;">${item.weight}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('inwardModal'); editInward(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteInward(${item.id})">🗑️</button></td></tr>`;
+            inBody.innerHTML += `<tr><td>${dStr}</td><td>${escKora(item.invoiceNo || item.slipNo || '-')}</td><td>${escKora(item.bags || '-')}</td><td style="text-align:left;"><b>${item.supplier}</b>${item.type === 'return' ? `<br><small>${escKora(returnNote(item))}</small>` : ''}</td><td>${item.count}</td><td style="font-weight:bold; color:#10B981;">${item.weight}</td><td style="color:${statusColor}; font-weight:bold; text-transform:uppercase;">${item.status}</td><td class="action-btns">${statusBtn}<button class="edit-action-btn" onclick="closeModal('inwardModal'); editInward(${item.id})">✏️</button><button class="del-action-btn" onclick="deleteInward(${item.id})">🗑️</button></td></tr>`;
         });
     }
 
@@ -1126,7 +1224,15 @@ function refreshAllTables() {
 function editInward(id) {
     if (!checkUserPermission()) { alert("Access Denied! You do not have permission to edit entries. ❌"); return; }
     let records = JSON.parse(window.StorageDB.getItem('kora_stock_records')) || []; let rec = records.find(r => r.id == id);
+    if(rec && rec.type === 'return') {
+        editingReturnId = id; showInwardTab('return');
+        let fields = { returnDate: rec.date, returnSlipNo: rec.slipNo, returnBags: rec.bags, returnCones: rec.cones, returnDyeingName: rec.dyeingName, returnMillName: rec.supplier, returnDesignNo: rec.designNo, returnCount: rec.count, returnWt: rec.weight };
+        Object.keys(fields).forEach(key => { let el = document.getElementById(key); el.value = fields[key] || ''; el.dispatchEvent(new Event('change')); });
+        document.getElementById('saveReturnBtn').innerText = "🔄 Update Return"; window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
     if(rec) {
+        showInwardTab('inward');
         editingInwardId = id; document.getElementById('inwardDate').value = rec.date; document.getElementById('supplierName').value = rec.supplier;
         document.getElementById('inwardCount').value = rec.count; document.getElementById('inwardWt').value = rec.weight;
         document.getElementById('inwardInvoiceNo').value = rec.invoiceNo || ''; document.getElementById('inwardBags').value = rec.bags || '';
@@ -1216,9 +1322,9 @@ function printInwardHistory() {
         total += parseFloat(r.weight) || 0;
         rows += '<tr>' +
             '<td style="' + KORA_PRINT_CELL + '">' + fmtKoraDate(r.date) + '</td>' +
-            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.invoiceNo || '-') + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.invoiceNo || r.slipNo || '-') + '</td>' +
             '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.bags || '-') + '</td>' +
-            '<td style="' + KORA_PRINT_CELL + ' text-align:left;">' + escKora(r.supplier) + '</td>' +
+            '<td style="' + KORA_PRINT_CELL + ' text-align:left;">' + escKora(r.supplier) + (r.type === 'return' ? '<br>' + escKora(returnNote(r)) : '') + '</td>' +
             '<td style="' + KORA_PRINT_CELL + '">' + escKora(r.count) + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' font-weight:bold;">' + escKora(r.weight) + '</td>' +
             '<td style="' + KORA_PRINT_CELL + ' text-transform:uppercase;">' + escKora(r.status || 'running') + '</td>' +
@@ -1376,6 +1482,10 @@ function printIssueHistory() {
     makeSearchableSelect('dyeingName', 'Search / Select Unit');
     makeSearchableSelect('inwardCount', 'Search / Select Count');
     makeSearchableSelect('issueCount', 'Search / Select Count');
+    makeSearchableSelect('returnMillName', 'Search / Select Mill');
+    makeSearchableSelect('returnDyeingName', 'Search / Select Unit');
+    makeSearchableSelect('returnDesignNo', 'Search / Select Design');
+    makeSearchableSelect('returnCount', 'Search / Select Count');
 
 })();
 </script>
