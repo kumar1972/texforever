@@ -523,7 +523,7 @@ function updateNetworkStatus() {
     let text, bg, fg = "#FFFFFF";
     if (!window.isCloudSyncActive()) {
         text = "📴 Cloud Sync Disabled"; bg = "#64748B";
-    } else if (window.supabaseConnected === true) {
+    } else if (window.supabaseConnected === true && navigator.onLine === true) {
         text = "🟢 ONLINE — Supabase Cloud Connected"; bg = "#10B981";
     } else if (navigator.onLine === true) {
         // "Connecting..." state is skipped: it only flashed blue for a moment
@@ -567,6 +567,13 @@ function updateNetworkStatus() {
 }
 
 window.addEventListener("online", function () {
+    if (window.supabaseClient) {
+        window.supabaseConnected = true;
+    } else if (window.supabaseInitStarted && !window.supabaseInitializing) {
+        // Cloud could not start while offline: try again now.
+        window.supabaseInitStarted = false;
+        window.initializeSupabase();
+    }
     updateNetworkStatus();
     if (window.isCloudSyncActive()) {
         setTimeout(function () { syncOfflineQueue(); }, 800);
@@ -591,7 +598,7 @@ function loadScript(src) {
         script.src = src;
         script.async = true;
         script.onload = function () { resolve(); };
-        script.onerror = function () { reject(new Error("Supabase SDK failed to load")); };
+        script.onerror = function () { script.remove(); reject(new Error("Supabase SDK failed to load")); };
         document.head.appendChild(script);
     });
 }

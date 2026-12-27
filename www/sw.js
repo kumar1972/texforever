@@ -10,7 +10,7 @@
 // VERSION
 // ============================================================
 
-const CACHE_VERSION = "v30";
+const CACHE_VERSION = "v32";
 const CACHE_NAME = "texforever-erp-" + CACHE_VERSION;
 const APP_SHELL_CACHE = "texforever-shell-" + CACHE_VERSION;
 
@@ -216,19 +216,28 @@ function isSameOrigin(request) {
 
 async function getCached(request) {
 
-    let cached = await caches.match(request);
+    // Latest copy (saved during online use) first, install-time copy second.
+    const latest = await caches.open(CACHE_NAME);
+    const shell = await caches.open(APP_SHELL_CACHE);
 
-    if (cached) return cached;
+    return (await latest.match(request))
+        || (await shell.match(request))
+        || (await latest.match(request, { ignoreSearch: true }))
+        || (await shell.match(request, { ignoreSearch: true }));
+}
 
-    cached = await caches.match(request, {
-        cacheName: APP_SHELL_CACHE
-    });
 
-    if (cached) return cached;
+// Weak or dead internet: do not wait more than 4 seconds if a saved copy exists.
+async function networkOrSaved(request, network) {
 
-    return await caches.match(request, {
-        ignoreSearch: true
-    });
+    const cached = await getCached(request);
+
+    if (!cached) return network;
+
+    return Promise.race([
+        network.catch(() => cached),
+        new Promise(resolve => setTimeout(() => resolve(cached), 4000))
+    ]);
 }
 
 
@@ -240,9 +249,9 @@ async function handleNavigation(request) {
 
     try {
 
-        const response = await fetch(request, {
+        const network = fetch(request, {
             cache: "no-cache"
-        });
+        }).then(async response => {
 
         if (response && response.ok) {
 
@@ -252,6 +261,9 @@ async function handleNavigation(request) {
         }
 
         return response;
+        });
+
+        return await networkOrSaved(request, network);
 
     } catch (error) {
 
@@ -282,9 +294,9 @@ async function handleStaticRequest(request) {
 
     try {
 
-        const response = await fetch(request, {
+        const network = fetch(request, {
             cache: "no-cache"
-        });
+        }).then(async response => {
 
         if (
             response &&
@@ -298,6 +310,9 @@ async function handleStaticRequest(request) {
         }
 
         return response;
+        });
+
+        return await networkOrSaved(request, network);
 
     } catch (error) {
 
