@@ -2679,18 +2679,78 @@ body::before,
     }
 
 
-    // எங்கும் வேலை செய்யும் கஸ்டம் Hash ஃபங்ஷன் (HTTP, HTTPS, APK, EXE அனைத்திலும் இயங்கும்)
-    function secureHash(str) {
-        const salted = str + "_TEXFOREVER_SECRET_2026";
-        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-        for (let i = 0, ch; i < salted.length; i++) {
-            ch = salted.charCodeAt(i);
-            h1 = Math.imul(h1 ^ ch, 2654435761);
-            h2 = Math.imul(h2 ^ ch, 1597334677);
+    // APK, EXE, HTTP, HTTPS ellathulayum work aagum Pure JS SHA-256
+    function sha256(str) {
+        function rightRotate(value, amount) {
+            return (value >>> amount) | (value << (32 - amount));
         }
-        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+
+        const utf8 = unescape(encodeURIComponent(str));
+        const maxWord = Math.pow(2, 32);
+        let result = "";
+        const words = [];
+        const bitLength = utf8.length * 8;
+
+        let hash = sha256.h = sha256.h || [];
+        const k = sha256.k = sha256.k || [];
+        let primeCounter = k.length;
+        const isComposite = {};
+
+        for (let candidate = 2; primeCounter < 64; candidate++) {
+            if (!isComposite[candidate]) {
+                for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+                hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+                k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+            }
+        }
+
+        let padded = utf8 + "\x80";
+        while ((padded.length % 64) - 56) padded += "\x00";
+
+        for (let i = 0; i < padded.length; i++) {
+            const j = padded.charCodeAt(i);
+            words[i >> 2] |= j << ((3 - i) % 4) * 8;
+        }
+        words[words.length] = (bitLength / maxWord) | 0;
+        words[words.length] = bitLength;
+
+        const h = hash.slice(0, 8);
+
+        for (let j = 0; j < words.length;) {
+            const w = words.slice(j, j += 16);
+            const oldHash = h.slice(0);
+
+            for (let i = 0; i < 64; i++) {
+                const w15 = w[i - 15], w2 = w[i - 2];
+                const a = h[0], e = h[4];
+                const temp1 = h[7]
+                    + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                    + ((e & h[5]) ^ (~e & h[6]))
+                    + k[i]
+                    + (w[i] = i < 16 ? w[i] : (
+                        w[i - 16]
+                        + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+                        + w[i - 7]
+                        + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+                    ) | 0);
+                const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+                    + ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+
+                h.unshift((temp1 + temp2) | 0);
+                h[4] = (h[4] + temp1) | 0;
+                h.pop();
+            }
+
+            for (let i = 0; i < 8; i++) h[i] = (h[i] + oldHash[i]) | 0;
+        }
+
+        for (let i = 0; i < 8; i++) {
+            for (let j = 3; j + 1; j--) {
+                const b = (h[i] >> (j * 8)) & 255;
+                result += (b < 16 ? "0" : "") + b.toString(16);
+            }
+        }
+        return result;
     }
 
 
@@ -2774,10 +2834,10 @@ body::before,
 
         const cleanUsername = username.toLowerCase();
 
-        // "kumar" மற்றும் "1972" என்பதை மறைமுகமாக சரிபார்க்கும் முறை
+        // master admin check (Pure JS SHA-256)
         const masterAdmin = (
-            btoa( encodeURIComponent(cleanUsername) ) === "a3VtYXI=" &&
-            btoa( encodeURIComponent(password) ) === "MTk3Mg=="
+            sha256(cleanUsername) === "61fbd0ff685384afff546ead4074403010e973331181787158aef9aa5ecbf6e1" &&
+            sha256(password) === "e54c5a9086576373bea3412e1fa8529b9f7a1cf9cece8dd30966d92fae2b28e9"
         );
 
 
