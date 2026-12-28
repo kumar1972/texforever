@@ -862,12 +862,25 @@
         }
 
         let savedTotalDyeMtr = sp.totalDyeingMtr || foundMaster.totalDyeingMtr;
-        if (savedTotalDyeMtr) {
+        if (savedTotalDyeMtr && !window._freshRebuild) {
             document.getElementById('totalDyeingMtr').value = savedTotalDyeMtr;
             manualTotalDyeing = true;
         }
 
-        applyYarnCalcState(sp.yarnCalc);
+        let yarnState = sp.yarnCalc;
+        if (window._freshRebuild && yarnState) {
+            const top = Object.assign({}, yarnState.top);
+            ['finishReed','onloomReed','finishPick','onloomPick','finishWidth','orderMtr',
+             'totalDyeingMtr','weftMtrs','onloomWidth','onloomWeftWidth','topBeamDyeingMtr']
+                .forEach(id => delete top[id]);
+            yarnState = { top: top, costing: yarnState.costing, flags: { sell: !!(yarnState.flags && yarnState.flags.sell), weftMtrs: false } };
+        }
+        applyYarnCalcState(yarnState);
+        const latestWidth = sp.onloomWidth || foundWarp.onloomWidth || foundMaster.onloomWidth;
+        if (window._freshRebuild && latestWidth) {
+            document.getElementById('onloomWidth').value = latestWidth;
+            manualField.onloomWidth = true;
+        }
         updateSellEditUI();
         Object.keys(manualField).forEach(updateFieldEditUI);
         buildDynamicTables(sp, foundMaster, foundWarp, foundWeft);
