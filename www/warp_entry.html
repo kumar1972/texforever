@@ -723,7 +723,7 @@ function loadDesignData() {
     let onloomPickResolved = savedOnloomPick !== undefined && savedOnloomPick !== null && savedOnloomPick !== ''
         ? savedOnloomPick
         : (parseFloat(finishPickValue) ? String(parseFloat(finishPickValue) - 4) : '');
-    let onloomWidthResolved = (foundWarpEntry && foundWarpEntry.onloomWidth) || (matchedOrder && matchedOrder.onloomWidth) || (foundMaster && foundMaster.onloomWidth) || currentBaseSpecs.onloomWidth || (matchedOrder && matchedOrder.width) || (foundMaster && foundMaster.width) || currentBaseSpecs.width || '';
+    let onloomWidthResolved = currentBaseSpecs.onloomWidth || (foundWarpEntry && foundWarpEntry.onloomWidth) || (matchedOrder && matchedOrder.onloomWidth) || (foundMaster && foundMaster.onloomWidth) || (matchedOrder && matchedOrder.width) || (foundMaster && foundMaster.width) || currentBaseSpecs.width || '';
 
     let matchedProdMtr = 0;
     if (matchedOrder) { matchedProdMtr = parseFloat(matchedOrder.orderMtr || matchedOrder.productionMeter || matchedOrder.prodMtr || 0) || 0; }

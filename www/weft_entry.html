@@ -1934,9 +1934,9 @@ function loadWeftDesignData() {
         saveBtn.innerText = "✏️ Update";
 
         let finalWeftWidth =
+            autoWeftWidth ||
             (foundWeftEntry && foundWeftEntry.weftWidth) ||
             foundMaster.weftWidth ||
-            autoWeftWidth ||
             '';
 
         document.getElementById('infoWeftWidth').value = finalWeftWidth;
